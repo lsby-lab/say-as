@@ -74,10 +74,11 @@ export class 文风工作台组件 extends 组件基类<发出事件类型, 监�
         display: 'flex',
         flexDirection: 'column',
         gap: 'var(--间距-3)',
-        padding: 'var(--间距-3)',
+        padding: 'var(--间距-4)',
         background: 'var(--面板背景颜色)',
         border: '1px solid var(--边框颜色)',
         borderRadius: 'var(--圆角-大)',
+        boxShadow: 'var(--浅阴影)',
       },
     })
 
@@ -151,15 +152,18 @@ export class 文风工作台组件 extends 组件基类<发出事件类型, 监�
         style: {
           textAlign: 'left',
           width: '100%',
-          padding: 'var(--间距-2) var(--间距-3)',
+          padding: '10px 12px',
           borderRadius: 'var(--圆角-中)',
           border: 是否选中 === true ? '1px solid var(--主色调)' : '1px solid var(--边框颜色)',
+          borderLeft: 是否选中 === true ? '3px solid var(--主色调)' : '1px solid var(--边框颜色)',
           background: 是否选中 === true ? 'var(--选中背景颜色)' : 'var(--卡片背景颜色)',
           color: 'var(--文字颜色)',
           cursor: 'pointer',
           display: 'flex',
           flexDirection: 'column',
           gap: '4px',
+          transition: 'all var(--动画-快) ease',
+          boxShadow: 是否选中 === true ? 'var(--浅阴影)' : 'none',
         },
         children: [
           创建元素('div', {
@@ -173,7 +177,7 @@ export class 文风工作台组件 extends 组件基类<发出事件类型, 监�
             ],
           }),
           创建元素('span', {
-            textContent: 角色.description,
+            textContent: 角色.description.trim() === '' ? '暂无角色说明' : 角色.description,
             style: {
               fontSize: 'var(--字号-小)',
               color: 'var(--次要文字颜色)',
@@ -250,7 +254,7 @@ export class 文风工作台组件 extends 组件基类<发出事件类型, 监�
               children: [
                 创建元素('h2', { textContent: role.name, style: { margin: '0', fontSize: '18px' } }),
                 创建元素('span', {
-                  textContent: `角色说明：${role.description}`,
+                  textContent: role.description.trim() === '' ? '角色说明：未填写' : `角色说明：${role.description}`,
                   style: { fontSize: 'var(--字号-正文)', color: 'var(--文字颜色)' },
                 }),
                 创建元素('span', {

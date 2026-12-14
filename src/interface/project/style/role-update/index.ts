@@ -16,11 +16,7 @@ let 接口逻辑实现 = 接口逻辑
       [
         new JSON参数解析插件(
           z
-            .object({
-              roleId: z.string().min(1),
-              name: z.string().trim().min(1),
-              description: z.string().trim().min(1),
-            })
+            .object({ roleId: z.string().min(1), name: z.string().trim().min(1), description: z.string().trim() })
             .strict(),
           {},
         ),

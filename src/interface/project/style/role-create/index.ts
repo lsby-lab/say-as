@@ -14,10 +14,7 @@ let 接口逻辑实现 = 接口逻辑
   .绑定(
     接口逻辑.构造(
       [
-        new JSON参数解析插件(
-          z.object({ name: z.string().trim().min(1), description: z.string().trim().min(1) }).strict(),
-          {},
-        ),
+        new JSON参数解析插件(z.object({ name: z.string().trim().min(1), description: z.string().trim() }).strict(), {}),
         kysely插件,
       ],
       async (参数, 逻辑附加参数) => {

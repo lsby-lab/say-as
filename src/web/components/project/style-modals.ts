@@ -14,7 +14,7 @@ export function 打开角色编辑弹窗(现有角色: 文风角色摘要 | null
     宿主样式: { width: '100%' },
   })
   let 说明输入 = new 自动伸缩文本框({
-    占位符: '必填：描述角色性格、说话习惯、用词偏好与情绪姿态...',
+    占位符: '选填：描述角色性格、说话习惯、用词偏好与情绪姿态...',
     值: 现有角色?.description ?? '',
     最小高度: '96px',
     宿主样式: { width: '100%' },
@@ -31,7 +31,7 @@ export function 打开角色编辑弹窗(现有角色: 文风角色摘要 | null
     }),
     创建元素('label', {
       style: { display: 'flex', flexDirection: 'column', gap: 'var(--间距-1)' },
-      children: [创建元素('span', { textContent: '角色说明（必填）' }), 说明输入],
+      children: [创建元素('span', { textContent: '角色说明（选填）' }), 说明输入],
     }),
     尾部,
   )
@@ -44,8 +44,8 @@ export function 打开角色编辑弹窗(现有角色: 文风角色摘要 | null
       点击处理函数: async (): Promise<void> => {
         let name = 名称输入.获得值().trim()
         let description = 说明输入.获得值().trim()
-        if (name === '' || description === '') {
-          警告提示('请填写角色名称和角色说明')
+        if (name === '') {
+          警告提示('请填写角色名称')
           return
         }
         if (现有角色 === null) {

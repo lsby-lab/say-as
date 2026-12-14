@@ -1,16 +1,22 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
+    <link rel="icon" type="image/svg+xml" href="../../../public/favicon.svg" />
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Say As</title>
+    <meta
+      name="description"
+      content="Say As 是一款面向角色文风沉淀与 MCP 实时注入的工具，帮助你把参考语料转化为可复用的风格示例池。"
+    />
     <link rel="stylesheet" href="../global/style/global.css" />
+    <link rel="stylesheet" href="../global/style/project.css" />
     <script src="./entry/index.ts" type="module"></script>
-    <title>首页</title>
   </head>
 
   <body>
-    <lsby-set-theme></lsby-set-theme>
-    <lsby-login-check></lsby-login-check>
-    <lsby-index></lsby-index>
+    <lsby-set-theme 从数据库加载="false"></lsby-set-theme>
+    <lsby-landing-page></lsby-landing-page>
   </body>
 </html>

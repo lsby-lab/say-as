@@ -22,7 +22,7 @@ export let 文风角色摘要Schema = z
   .object({
     id: z.string(),
     name: z.string().min(1),
-    description: z.string().min(1),
+    description: z.string(),
     lensSummary: z.string(),
     totalCount: z.number().int().min(0),
     enabledCount: z.number().int().min(0),
@@ -134,9 +134,10 @@ export function 构建文风提示词(
   角色: { 名称: string; 描述: string; 透镜摘要: string },
   示例列表: readonly 示例池条目[],
 ): string {
+  let 角色描述 = 角色.描述.trim()
   let 行列表: string[] = [
     `请严格模仿角色「${角色.名称}」的写作/说话风格来回应用户的请求。`,
-    `角色说明：${角色.描述.trim()}`,
+    ...(角色描述 !== '' ? [`角色说明：${角色描述}`] : []),
     '',
     '风格执行要求：',
     '1. 重点模仿下面参考例句中的用词偏好、句式长短节奏、标点符号、口癖与情绪姿态。',

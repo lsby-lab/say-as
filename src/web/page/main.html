@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <link rel="icon" type="image/svg+xml" href="../../../public/favicon.svg" />
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="stylesheet" href="../global/style/global.css" />
+    <link rel="stylesheet" href="../global/style/project.css" />
+    <script src="./entry/main.ts" type="module"></script>
+    <title>Say As - 工作台</title>
+  </head>
+
+  <body style="display: flex; flex-direction: column; height: 100vh; margin: 0; overflow: hidden">
+    <lsby-set-theme></lsby-set-theme>
+    <lsby-login-check hidden></lsby-login-check>
+    <lsby-app-header 显示工作室标志="true">
+      <a
+        href="./landing.html"
+        style="font-size: 14px; color: var(--次要文字颜色); text-decoration: none; font-weight: 500"
+        >介绍页</a
+      >
+    </lsby-app-header>
+    <lsby-index style="flex: 1; min-height: 0"></lsby-index>
+  </body>
+</html>

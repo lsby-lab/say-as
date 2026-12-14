@@ -89,8 +89,11 @@ export async function 测试AI模型连接(输入: {
 export async function 获取AI模型列表(输入: { baseUrl: string; apiKey: string }): Promise<string[]> {
   let 地址 = 输入.baseUrl.trim()
   let 密钥 = 输入.apiKey.trim()
-  if (地址 === '' || 密钥 === '') throw new Error('请先填写接口地址和 API Key')
-  let openai客户端 = new OpenAI({ apiKey: 密钥, baseURL: 地址, dangerouslyAllowBrowser: true })
+  let openai客户端 = new OpenAI({
+    apiKey: 密钥,
+    ...(地址 !== '' ? { baseURL: 地址 } : {}),
+    dangerouslyAllowBrowser: true,
+  })
   let 响应 = await openai客户端.models.list()
   let 集合 = new Set<string>()
   for (let 项 of 响应.data) {
@@ -216,7 +219,6 @@ export async function 创建文风角色(
   let 名称 = 输入.name.trim()
   let 说明 = 输入.description.trim()
   if (名称 === '') throw new Error('角色名称不能为空')
-  if (说明 === '') throw new Error('角色说明不能为空')
 
   let 重名 = await 数据库
     .selectFrom('style_role')
@@ -242,7 +244,6 @@ export async function 更新文风角色(
   let 名称 = 输入.name.trim()
   let 说明 = 输入.description.trim()
   if (名称 === '') throw new Error('角色名称不能为空')
-  if (说明 === '') throw new Error('角色说明不能为空')
 
   let 已有 = await 数据库
     .selectFrom('style_role')

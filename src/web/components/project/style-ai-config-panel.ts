@@ -343,10 +343,6 @@ export class AI模型配置面板组件 extends 组件基类<发出事件类型,
   private async 拉取远端模型(): Promise<void> {
     let baseUrl = this.地址输入?.获得值().trim() ?? ''
     let apiKey = this.获得密钥值()
-    if (baseUrl === '' || apiKey === '') {
-      警告提示('请先填写接口地址和 API Key')
-      return
-    }
     try {
       let 结果 = await API管理器.请求postJson并处理错误('/api/project/style/ai-models-list', { baseUrl, apiKey })
       if (结果.models.length === 0) {

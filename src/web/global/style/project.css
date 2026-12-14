@@ -1,0 +1,27 @@
+/*
+ * 项目自有的全局 CSS 变量.
+ * global.css 属于框架共享文件, 框架升级时会被整体替换, 因此项目组件使用的变量统一放在这里.
+ * 各项目页面在 global.css 之后引入本文件, 明暗模式的选择器结构与 global.css 保持一致.
+ */
+
+:root,
+html[data-theme='light'] {
+  --字体家族: 'Inter', 'Outfit', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --主题颜色: var(--主色调);
+  --主色调-rgb: 64, 158, 255;
+  --主色调rgb: var(--主色调-rgb);
+}
+
+html[data-theme='dark'] {
+  --主题颜色: var(--主色调);
+  --主色调-rgb: 24, 144, 255;
+  --主色调rgb: var(--主色调-rgb);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --主题颜色: var(--主色调);
+    --主色调-rgb: 24, 144, 255;
+    --主色调rgb: var(--主色调-rgb);
+  }
+}
