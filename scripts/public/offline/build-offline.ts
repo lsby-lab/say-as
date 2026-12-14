@@ -29,6 +29,7 @@ import { 由私钥推导公钥, 签名, 解析公钥列表, 验签 } from './sig
 
 export let 外壳源码入口 = 'src/web/offline/shell/*.html'
 export let 外壳构建目录 = path.join(网站项目根目录, 'dist/offline-shell')
+export let 独立壳构建目录 = path.join(网站项目根目录, 'dist/standalone-shells')
 export let 离线暂存目录 = path.join(网站项目根目录, 'dist/offline-stage')
 
 // 这些文件属于发布元数据, 不算外壳的一部分
@@ -177,6 +178,9 @@ export async function 组装离线产物(参数: {
   配置: 离线配置
   // 默认读取 prisma/migrations 的完整迁移列表; 需求测试构建带额外迁移的版本时由调用方显式传入完整列表
   迁移列表?: 迁移条目[]
+  // 网站正式构建时要求独立运行壳必须齐全; 单元测试仅验证离线版本流程时可跳过
+  要求独立壳?: boolean
+  独立壳文件列表?: string[]
 }): Promise<void> {
   let { 业务目录, 外壳目录, 暂存目录, 版本, gitCommit, 配置 } = 参数
   if (fs.existsSync(path.join(外壳目录, 'index.html')) === false) throw new 网站发布错误('外壳产物缺少 index.html')
@@ -184,14 +188,42 @@ export async function 组装离线产物(参数: {
   fs.mkdirSync(暂存目录, { recursive: true })
   // Node 24 的同步递归复制在 Windows 中文路径下可能直接终止进程, 使用异步文件操作保留正常的错误处理.
   await fs.promises.cp(外壳目录, 暂存目录, { recursive: true })
+  if (参数.要求独立壳 === true) {
+    if (fs.existsSync(独立壳构建目录) === false) {
+      throw new 网站发布错误(`缺少独立运行壳目录: ${独立壳构建目录}，请先运行 npm run task -- build:standalone-shells`)
+    }
+    let 期望文件列表 = 参数.独立壳文件列表 ?? []
+    let 独立壳目标目录 = path.join(暂存目录, 'standalone-shells')
+    fs.mkdirSync(独立壳目标目录, { recursive: true })
+    for (let 文件名 of 期望文件列表) {
+      let 源路径 = path.join(独立壳构建目录, 文件名)
+      if (fs.existsSync(源路径) === false || fs.statSync(源路径).size === 0) {
+        throw new 网站发布错误(`缺少独立运行壳文件: ${源路径}，请先运行 npm run task -- build:standalone-shells`)
+      }
+      await fs.promises.cp(源路径, path.join(独立壳目标目录, 文件名))
+    }
+  } else if (fs.existsSync(独立壳构建目录) === true) {
+    let 独立壳目标目录 = path.join(暂存目录, 'standalone-shells')
+    let 期望文件列表 = 参数.独立壳文件列表 ?? []
+    for (let 文件名 of 期望文件列表) {
+      let 源路径 = path.join(独立壳构建目录, 文件名)
+      if (fs.existsSync(源路径) === true && fs.statSync(源路径).size > 0) {
+        fs.mkdirSync(独立壳目标目录, { recursive: true })
+        await fs.promises.cp(源路径, path.join(独立壳目标目录, 文件名))
+      }
+    }
+  }
   let 版本目录路径 = path.join(暂存目录, 版本目录(版本))
   if (fs.existsSync(版本目录路径) === true) throw new 网站发布错误('外壳产物与版本目录冲突')
   fs.mkdirSync(版本目录路径, { recursive: true })
   await fs.promises.cp(业务目录, 版本目录路径, { recursive: true })
 
-  // 外壳清单: 根目录下除 v/ 与发布元数据外的全部文件
+  // 外壳清单: 根目录下除 v/, standalone-shells/ 与发布元数据外的全部文件
   let 外壳文件 = 列出相对文件(暂存目录).filter(
-    (相对): boolean => 相对.startsWith('v/') === false && 非外壳文件.has(相对) === false,
+    (相对): boolean =>
+      相对.startsWith('v/') === false &&
+      相对.startsWith('standalone-shells/') === false &&
+      非外壳文件.has(相对) === false,
   )
   写入JSON(path.join(暂存目录, 外壳清单文件名), 外壳清单模式.parse({ schemaVersion: 1, files: 外壳文件 }))
   写入外壳指纹(暂存目录, 外壳文件)
