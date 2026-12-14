@@ -108,6 +108,17 @@ export let 发布任务表 = 定义任务({
     运行: 命令('tsx', 'scripts/public/release-pure-frontend.ts'),
     传递参数: true,
   },
+  'setup:relay': {
+    说明: '安装 CF 中转服务的独立依赖',
+    运行: 命令('npm', '--prefix', 'cloudflare', 'install', '--ignore-scripts', '--no-audit', '--no-fund'),
+  },
+  'check:relay': {
+    说明: '检查 CF 中转服务类型与构建',
+    运行: [
+      命令('npm', '--prefix', 'cloudflare', 'run', 'check'),
+      命令('npm', '--prefix', 'cloudflare', 'run', 'build'),
+    ],
+  },
 
   // 发布
   'release:test': {

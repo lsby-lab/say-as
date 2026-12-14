@@ -46,6 +46,7 @@
     "@capacitor/android": "^7.4.3",
     "@capacitor/core": "^7.4.1",
     "@capacitor/dialog": "^7.0.2",
+    "@lsby/ai-call": "^0.1.1",
     "@lsby/lens-box-psychology-style-lens": "^0.0.2",
     "@lsby/net-core": "^0.14.22",
     "@lsby/net-core-jwt": "^0.5.4",

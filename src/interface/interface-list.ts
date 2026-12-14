@@ -41,6 +41,8 @@ import _src_interface_project_login_index_ts from './project/login/index'
 import _src_interface_project_register_index_ts from './project/register/index'
 import _src_interface_project_style_ai_config_get_index_ts from './project/style/ai-config-get/index'
 import _src_interface_project_style_ai_config_save_index_ts from './project/style/ai-config-save/index'
+import _src_interface_project_style_ai_config_test_index_ts from './project/style/ai-config-test/index'
+import _src_interface_project_style_ai_models_list_index_ts from './project/style/ai-models-list/index'
 import _src_interface_project_style_corpus_import_index_ts from './project/style/corpus-import/index'
 import _src_interface_project_style_example_add_index_ts from './project/style/example-add/index'
 import _src_interface_project_style_example_ai_generate_index_ts from './project/style/example-ai-generate/index'
@@ -106,6 +108,8 @@ export let interfaceApiList: 任意接口[] = [
   _src_interface_project_register_index_ts,
   _src_interface_project_style_ai_config_get_index_ts,
   _src_interface_project_style_ai_config_save_index_ts,
+  _src_interface_project_style_ai_config_test_index_ts,
+  _src_interface_project_style_ai_models_list_index_ts,
   _src_interface_project_style_corpus_import_index_ts,
   _src_interface_project_style_example_add_index_ts,
   _src_interface_project_style_example_ai_generate_index_ts,

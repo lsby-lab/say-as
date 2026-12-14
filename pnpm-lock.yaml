@@ -34,6 +34,9 @@ importers:
       '@capacitor/dialog':
         specifier: ^7.0.2
         version: 7.0.2(@capacitor/core@7.4.3)
+      '@lsby/ai-call':
+        specifier: ^0.1.1
+        version: 0.1.1(openai@5.23.2(ws@8.18.3)(zod@3.24.2))
       '@lsby/lens-box-psychology-style-lens':
         specifier: ^0.0.2
         version: 0.0.2(ws@8.18.3)
@@ -2716,7 +2719,7 @@ packages:
     engines: {node: 20 || >=22}
 
   braces@3.0.3:
-    resolution: {integrity: sha512-yQbXgO/OSZVD2IsiLlro+7Hf6Q18EJrKSEsdoMzKePKXct3gvD8oLcOQdIzGupr5Fj+EDe8gO/lxc1BzfMpxvA==}
+    resolution: {integrity: sha512-yQbXgO/OSZVD2IsiLlro+7Hf6Q18EJrKSEsdoMzKePKXct3gvD8oLcOQdIzGupr5Fj+EDe8gO/lxc1BzfMpxvA==, tarball: https://registry.npmjs.org/braces/-/braces-3.0.3.tgz}
     engines: {node: '>=8'}
 
   browserslist@4.26.0:

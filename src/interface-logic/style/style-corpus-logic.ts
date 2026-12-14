@@ -1,3 +1,4 @@
+import { 从文本提取结果, 流式请求 } from '@lsby/ai-call'
 import { 心理学文风透镜, type 心理学文风样本快照 } from '@lsby/lens-box-psychology-style-lens'
 import { Kysely } from 'kysely'
 import OpenAI from 'openai'
@@ -28,17 +29,7 @@ function 格式化心理学快照(快照: 心理学文风样本快照): string {
   ].join('\n')
 }
 
-function 提取JSON数组文本(文本: string): string {
-  let 去除围栏 = 文本
-    .trim()
-    .replace(/^```(?:json)?\s*/iu, '')
-    .replace(/\s*```$/u, '')
-    .trim()
-  let 左括号 = 去除围栏.indexOf('[')
-  let 右括号 = 去除围栏.lastIndexOf(']')
-  if (左括号 >= 0 && 右括号 > 左括号) return 去除围栏.slice(左括号, 右括号 + 1)
-  return 去除围栏
-}
+let 生成例句结果Schema = z.object({ sentences: z.array(z.string().trim().min(1)) }).strict()
 
 function 均匀抽样<T>(列表: readonly T[], 上限: number): T[] {
   if (列表.length <= 上限) return [...列表]
@@ -50,8 +41,6 @@ function 均匀抽样<T>(列表: readonly T[], 上限: number): T[] {
   }
   return 结果
 }
-
-let 生成例句数组Schema = z.array(z.string().trim().min(1))
 
 export async function 导入参考文章(
   数据库: Kysely<DB>,
@@ -145,7 +134,7 @@ export async function AI生成示例(
       `当前该角色还没有任何示例句，请严格根据上述角色说明，围绕不同的日常场景、话题或对话意图，生成 ${目标数量} 条极具代表性的例句。`,
       '要求：',
       '1. 充分体现角色说明里的性格、口吻、用词习惯与情绪姿态，避免千篇一律的“AI 腔”。',
-      '2. 仅返回 JSON 字符串数组，例如：["句子1", "句子2"]。',
+      '2. 仅返回 JSON 对象，格式例如：{"sentences": ["句子1", "句子2"]}。',
     ].join('\n')
   } else {
     let 透镜 = new 心理学文风透镜({
@@ -182,28 +171,32 @@ export async function AI生成示例(
       '要求：',
       '1. 保留参考例句的语气、句式节奏、标点习惯、口癖与情绪姿态。',
       '2. 切换不同话题和场景，不要重复复述已有例句。',
-      '3. 仅返回 JSON 字符串数组，例如：["句子1", "句子2"]。',
+      '3. 仅返回 JSON 对象，格式例如：{"sentences": ["句子1", "句子2"]}。',
     ].join('\n')
   }
 
-  let 响应 = await openai客户端.chat.completions.create({
-    model: 模型配置.modelName,
-    temperature: 0.85,
-    messages: [
+  let 请求结果 = await 流式请求({
+    openai客户端,
+    模型名称: 模型配置.modelName,
+    温度: 0.85,
+    消息列表: [
       {
         role: 'system',
-        content: '你是一个文风模仿语料生成器。只输出一个合法的 JSON 字符串数组，不要输出任何额外解释或多余文本。',
+        content:
+          '你是一个文风模仿语料生成器。只输出一个合法的 JSON 对象，格式为 {"sentences": ["句子1", "句子2"]}，不要输出任何额外解释或多余文本。',
       },
       { role: 'user', content: 用户提示 },
     ],
   })
 
-  let 原始回复 = 响应.choices[0]?.message.content ?? ''
-  if (原始回复.trim() === '') throw new Error('AI 未返回有效内容，请重试')
+  if (请求结果.完整文本.trim() === '') throw new Error('AI 未返回有效内容，请重试')
 
-  let 解析数组 = 生成例句数组Schema.parse(JSON.parse(提取JSON数组文本(原始回复)))
+  let 提取对象 = 从文本提取结果(请求结果.完整文本, 生成例句结果Schema)
+  if (提取对象 === null) throw new Error('AI 返回内容格式无效，未能解析出例句列表，请重试')
+
+  let 解析结果 = 生成例句结果Schema.parse(提取对象)
   let 过滤后: string[] = []
-  for (let 句 of 解析数组) {
+  for (let 句 of 解析结果.sentences) {
     if (去重集合.has(句) === true) continue
     去重集合.add(句)
     过滤后.push(句)

@@ -2,12 +2,11 @@ import { 文风角色摘要, 示例池条目 } from '../../../model/style/style-
 import { 组件基类 } from '../../base/base'
 import { API管理器 } from '../../global/manager/api-manager'
 import { 显示确认对话框 } from '../../global/manager/dialog-manager'
-import { 取AI连接状态, 可使用本地AI连接, 监听AI连接状态 } from '../../global/manager/style-relay-manager'
 import { 成功提示, 错误提示 } from '../../global/manager/toast-manager'
 import { 创建元素 } from '../../global/tools/create-element'
 import { 主要按钮, 普通按钮 } from '../general/base/base-button'
 import { 构建示例池卡片, type 来源筛选 } from './style-example-pool'
-import { 打开AI模型配置弹窗, 打开MCP连接配置弹窗, 打开角色编辑弹窗 } from './style-modals'
+import { 打开角色编辑弹窗 } from './style-modals'
 
 type 发出事件类型 = {}
 type 监听事件类型 = {}
@@ -22,27 +21,14 @@ export class 文风工作台组件 extends 组件基类<发出事件类型, 监�
   private 当前角色详情: { role: 文风角色摘要; examples: 示例池条目[] } | null = null
   private 当前筛选: 来源筛选 = '全部'
 
-  private 状态按钮: 普通按钮 | null = null
   private 左侧列表容器: HTMLDivElement | null = null
   private 右侧详情容器: HTMLElement | null = null
-  private 取消连接监听: (() => void) | null = null
 
   protected override async 当加载时(): Promise<void> {
     this.获得宿主样式().width = '100%'
     this.shadow.replaceChildren(this.构建骨架())
 
-    if (可使用本地AI连接() === true) {
-      this.取消连接监听 = 监听AI连接状态((): void => {
-        this.状态按钮?.设置文本(`MCP：${取AI连接状态()}`)
-      })
-    }
-
     await this.加载角色列表()
-  }
-
-  protected override 当卸载时(): void {
-    this.取消连接监听?.()
-    this.取消连接监听 = null
   }
 
   private 构建骨架(): HTMLElement {
@@ -56,12 +42,6 @@ export class 文风工作台组件 extends 组件基类<发出事件类型, 监�
         gap: 'var(--间距-4)',
       },
     })
-
-    let 状态按钮 = new 普通按钮({
-      文本: 可使用本地AI连接() === true ? `MCP：${取AI连接状态()}` : 'MCP 中转未启用',
-      点击处理函数: (): void => 打开MCP连接配置弹窗(),
-    })
-    this.状态按钮 = 状态按钮
 
     let 头部 = 创建元素('header', {
       style: {
@@ -82,18 +62,6 @@ export class 文风工作台组件 extends 组件基类<发出事件类型, 监�
               textContent: '纯前端本地存储 · 手动或 AI 辅助构建角色示例池 · 经 MCP 注入本地智能体',
               style: { fontSize: 'var(--字号-小)', color: 'var(--次要文字颜色)' },
             }),
-          ],
-        }),
-        创建元素('div', {
-          style: { display: 'flex', flexWrap: 'wrap', gap: 'var(--间距-2)' },
-          children: [
-            new 普通按钮({
-              文本: 'AI 模型配置',
-              点击处理函数: async (): Promise<void> => {
-                await 打开AI模型配置弹窗()
-              },
-            }),
-            状态按钮,
           ],
         }),
       ],

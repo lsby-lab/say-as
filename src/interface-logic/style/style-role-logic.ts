@@ -1,4 +1,6 @@
+import { 流式请求 } from '@lsby/ai-call'
 import { Kysely } from 'kysely'
+import OpenAI from 'openai'
 import {
   AI模型配置,
   AI模型配置Schema,
@@ -62,6 +64,40 @@ export async function 保存AI模型配置(数据库: Kysely<DB>, 用户id: stri
     })
     .where('id', '=', 已有.id)
     .execute()
+}
+
+export async function 测试AI模型连接(输入: {
+  baseUrl: string
+  apiKey: string
+  modelName: string
+}): Promise<{ 成功: boolean; 消息: string }> {
+  let 地址 = 输入.baseUrl.trim()
+  let 密钥 = 输入.apiKey.trim()
+  let 模型 = 输入.modelName.trim()
+  if (地址 === '' || 密钥 === '' || 模型 === '') {
+    return { 成功: false, 消息: '请先填写接口地址、API Key 和模型名称' }
+  }
+  try {
+    let openai客户端 = new OpenAI({ apiKey: 密钥, baseURL: 地址, dangerouslyAllowBrowser: true })
+    await 流式请求({ openai客户端, 模型名称: 模型, 最大输出token: 1, 消息列表: [{ role: 'user', content: 'ping' }] })
+    return { 成功: true, 消息: '连接正常' }
+  } catch (错误) {
+    return { 成功: false, 消息: 错误 instanceof Error ? 错误.message : String(错误) }
+  }
+}
+
+export async function 获取AI模型列表(输入: { baseUrl: string; apiKey: string }): Promise<string[]> {
+  let 地址 = 输入.baseUrl.trim()
+  let 密钥 = 输入.apiKey.trim()
+  if (地址 === '' || 密钥 === '') throw new Error('请先填写接口地址和 API Key')
+  let openai客户端 = new OpenAI({ apiKey: 密钥, baseURL: 地址, dangerouslyAllowBrowser: true })
+  let 响应 = await openai客户端.models.list()
+  let 集合 = new Set<string>()
+  for (let 项 of 响应.data) {
+    let id = 项.id.trim()
+    if (id !== '') 集合.add(id)
+  }
+  return [...集合].sort((a, b): number => a.localeCompare(b))
 }
 
 export async function 列出文风角色(数据库: Kysely<DB>, 用户id: string): Promise<文风角色摘要[]> {
