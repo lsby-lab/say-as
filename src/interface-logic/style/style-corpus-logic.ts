@@ -1,0 +1,269 @@
+import { 心理学文风透镜, type 心理学文风样本快照 } from '@lsby/lens-box-psychology-style-lens'
+import { Kysely } from 'kysely'
+import OpenAI from 'openai'
+import { z } from 'zod'
+import {
+  例句来源类型Schema,
+  切分文风素材,
+  抽取示例池片段,
+  构建文风提示词,
+  示例池条目,
+} from '../../model/style/style-corpus'
+import type { DB } from '../../types/db'
+import { 读取AI模型配置 } from './style-role-logic'
+
+function 生成编号(): string {
+  return globalThis.crypto.randomUUID()
+}
+
+function 现在时间(): string {
+  return new Date().toISOString()
+}
+
+function 格式化心理学快照(快照: 心理学文风样本快照): string {
+  return [
+    `- 人物性格：主导特质[${快照.人物性格.主导特质.join('、')}]；情绪基调：${快照.人物性格.情绪基调}`,
+    `- 表达与防御：表达动机「${快照.人物性格.表达动机}」；互动姿态：${快照.人物性格.防御或互动姿态}`,
+    `- 对话场景：${快照.对话场景.场景类型}（社交距离：${快照.对话场景.社交距离}，权力位阶：${快照.对话场景.权力位阶}，气氛张力：${快照.对话场景.气氛张力}）`,
+  ].join('\n')
+}
+
+function 提取JSON数组文本(文本: string): string {
+  let 去除围栏 = 文本
+    .trim()
+    .replace(/^```(?:json)?\s*/iu, '')
+    .replace(/\s*```$/u, '')
+    .trim()
+  let 左括号 = 去除围栏.indexOf('[')
+  let 右括号 = 去除围栏.lastIndexOf(']')
+  if (左括号 >= 0 && 右括号 > 左括号) return 去除围栏.slice(左括号, 右括号 + 1)
+  return 去除围栏
+}
+
+function 均匀抽样<T>(列表: readonly T[], 上限: number): T[] {
+  if (列表.length <= 上限) return [...列表]
+  let 结果: T[] = []
+  let 步长 = 列表.length / 上限
+  for (let 索引 = 0; 索引 < 上限; 索引 += 1) {
+    let 目标 = 列表[Math.floor(索引 * 步长)]
+    if (目标 !== undefined) 结果.push(目标)
+  }
+  return 结果
+}
+
+let 生成例句数组Schema = z.array(z.string().trim().min(1))
+
+export async function 导入参考文章(
+  数据库: Kysely<DB>,
+  用户id: string,
+  输入: { roleId: string; rawText: string },
+): Promise<{ 新增原句数: number; 总数: number }> {
+  let 角色 = await 数据库
+    .selectFrom('style_role')
+    .select('id')
+    .where('id', '=', 输入.roleId)
+    .where('user_id', '=', 用户id)
+    .executeTakeFirst()
+  if (角色 === undefined) throw new Error('角色不存在')
+
+  let 已有条目 = await 数据库.selectFrom('style_example').select('content').where('role_id', '=', 角色.id).execute()
+  let 已有集合 = new Set(已有条目.map((项): string => 项.content))
+
+  let 切分结果 = 切分文风素材(输入.rawText)
+  let 新增原句列表 = 切分结果.filter((片段): boolean => 已有集合.has(片段) === false)
+
+  for (let 片段 of 新增原句列表) {
+    await 数据库
+      .insertInto('style_example')
+      .values({ id: 生成编号(), role_id: 角色.id, content: 片段, source_type: '原始语料', enabled: 1 })
+      .execute()
+    已有集合.add(片段)
+  }
+
+  await 数据库.updateTable('style_role').set({ updated_at: 现在时间() }).where('id', '=', 角色.id).execute()
+  return { 新增原句数: 新增原句列表.length, 总数: 已有条目.length + 新增原句列表.length }
+}
+
+/**
+ * 为「添加示例」弹窗提供单句或批量 AI 生成能力：
+ * - 若示例池和弹窗已有输入均为空：仅根据角色名称与角色说明冷启动生成；
+ * - 若存在已知句子：将已知句子原文与心理学文风透镜分析结果一并交给 AI 生成高度一致的新例句。
+ */
+export async function AI生成示例(
+  数据库: Kysely<DB>,
+  用户id: string,
+  输入: { roleId: string; existingInputs: string[]; count: number },
+): Promise<{ sentences: string[]; lensSummary: string }> {
+  let 角色 = await 数据库
+    .selectFrom('style_role')
+    .select(['id', 'name', 'description', 'lens_summary'])
+    .where('id', '=', 输入.roleId)
+    .where('user_id', '=', 用户id)
+    .executeTakeFirst()
+  if (角色 === undefined) throw new Error('角色不存在')
+
+  let 模型配置 = await 读取AI模型配置(数据库, 用户id)
+  if (模型配置 === null) {
+    throw new Error('请先点击右上角「AI 模型配置」填写接口地址、API Key 和模型名称。')
+  }
+
+  let 池中条目 = await 数据库
+    .selectFrom('style_example')
+    .select('content')
+    .where('role_id', '=', 角色.id)
+    .where('enabled', '=', 1)
+    .execute()
+
+  let 去重集合 = new Set<string>()
+  let 已知句子列表: string[] = []
+  for (let 行 of 池中条目) {
+    let 文本 = 行.content.trim()
+    if (文本 !== '' && 去重集合.has(文本) === false) {
+      去重集合.add(文本)
+      已知句子列表.push(文本)
+    }
+  }
+  for (let 输入句 of 输入.existingInputs) {
+    let 文本 = 输入句.trim()
+    if (文本 !== '' && 去重集合.has(文本) === false) {
+      去重集合.add(文本)
+      已知句子列表.push(文本)
+    }
+  }
+
+  let openai客户端 = new OpenAI({ apiKey: 模型配置.apiKey, baseURL: 模型配置.baseUrl, dangerouslyAllowBrowser: true })
+
+  let 目标数量 = Math.max(1, Math.min(30, 输入.count))
+  let 更新摘要 = 角色.lens_summary
+
+  let 用户提示: string
+  if (已知句子列表.length === 0) {
+    用户提示 = [
+      `角色名称：${角色.name}`,
+      `角色说明：${角色.description}`,
+      '',
+      `当前该角色还没有任何示例句，请严格根据上述角色说明，围绕不同的日常场景、话题或对话意图，生成 ${目标数量} 条极具代表性的例句。`,
+      '要求：',
+      '1. 充分体现角色说明里的性格、口吻、用词习惯与情绪姿态，避免千篇一律的“AI 腔”。',
+      '2. 仅返回 JSON 字符串数组，例如：["句子1", "句子2"]。',
+    ].join('\n')
+  } else {
+    let 透镜 = new 心理学文风透镜({
+      openai客户端,
+      模型名称: 模型配置.modelName,
+      是否支持函数调用: 模型配置.supportsToolCall,
+    })
+
+    let 抽样分析句 = 均匀抽样(已知句子列表, 5)
+    let 分析片段列表: string[] = []
+    for (let 句 of 抽样分析句) {
+      let 观察样本 = await 透镜.观察({ 文本: 句, 上下文提示: `角色「${角色.name}」：${角色.description}` })
+      分析片段列表.push(`例句「${句}」的分析：\n${格式化心理学快照(观察样本.导出快照())}`)
+    }
+    更新摘要 = 分析片段列表[0] ?? 角色.lens_summary
+    await 数据库
+      .updateTable('style_role')
+      .set({ lens_summary: 更新摘要, updated_at: 现在时间() })
+      .where('id', '=', 角色.id)
+      .execute()
+
+    let 展示参考句 = 均匀抽样(已知句子列表, 15)
+    用户提示 = [
+      `角色名称：${角色.name}`,
+      `角色说明：${角色.description}`,
+      '',
+      '已知参考例句原文：',
+      ...展示参考句.map((句, 索引): string => `${索引 + 1}. ${句}`),
+      '',
+      '心理学文风透镜分析：',
+      ...分析片段列表,
+      '',
+      `请结合角色说明、参考例句原文和心理学文风分析，围绕不同的日常场景或话题，生成 ${目标数量} 条风格高度一致的新例句。`,
+      '要求：',
+      '1. 保留参考例句的语气、句式节奏、标点习惯、口癖与情绪姿态。',
+      '2. 切换不同话题和场景，不要重复复述已有例句。',
+      '3. 仅返回 JSON 字符串数组，例如：["句子1", "句子2"]。',
+    ].join('\n')
+  }
+
+  let 响应 = await openai客户端.chat.completions.create({
+    model: 模型配置.modelName,
+    temperature: 0.85,
+    messages: [
+      {
+        role: 'system',
+        content: '你是一个文风模仿语料生成器。只输出一个合法的 JSON 字符串数组，不要输出任何额外解释或多余文本。',
+      },
+      { role: 'user', content: 用户提示 },
+    ],
+  })
+
+  let 原始回复 = 响应.choices[0]?.message.content ?? ''
+  if (原始回复.trim() === '') throw new Error('AI 未返回有效内容，请重试')
+
+  let 解析数组 = 生成例句数组Schema.parse(JSON.parse(提取JSON数组文本(原始回复)))
+  let 过滤后: string[] = []
+  for (let 句 of 解析数组) {
+    if (去重集合.has(句) === true) continue
+    去重集合.add(句)
+    过滤后.push(句)
+    if (过滤后.length >= 目标数量) break
+  }
+
+  if (过滤后.length === 0) throw new Error('AI 生成的例句与已有内容重复，请重试')
+  return { sentences: 过滤后, lensSummary: 更新摘要 }
+}
+
+export async function 按角色名抽取文风提示(
+  数据库: Kysely<DB>,
+  用户id: string,
+  输入: { roleName: string; count: number },
+): Promise<{ 找到: true; 提示词: string; 角色名: string; 抽取数量: number } | { 找到: false; 可用角色列表: string[] }> {
+  let 角色列表 = await 数据库
+    .selectFrom('style_role')
+    .select(['id', 'name', 'description', 'lens_summary'])
+    .where('user_id', '=', 用户id)
+    .orderBy('updated_at', 'desc')
+    .execute()
+
+  let 目标名 = 输入.roleName.trim()
+  let 目标名小写 = 目标名.toLowerCase()
+  let 命中角色 =
+    角色列表.find((项): boolean => 项.name === 目标名) ??
+    角色列表.find((项): boolean => 项.name.toLowerCase() === 目标名小写) ??
+    角色列表.find((项): boolean => 项.name.toLowerCase().includes(目标名小写))
+
+  if (命中角色 === undefined) {
+    return { 找到: false, 可用角色列表: 角色列表.map((项): string => 项.name) }
+  }
+
+  let 示例行列表 = await 数据库
+    .selectFrom('style_example')
+    .select(['id', 'role_id', 'content', 'source_type', 'enabled', 'created_at'])
+    .where('role_id', '=', 命中角色.id)
+    .where('enabled', '=', 1)
+    .execute()
+
+  let 条目列表: 示例池条目[] = 示例行列表.map((行): 示例池条目 => {
+    return {
+      id: 行.id,
+      roleId: 行.role_id,
+      content: 行.content,
+      sourceType: 例句来源类型Schema.parse(行.source_type),
+      enabled: 行.enabled !== 0,
+      createdAt: 行.created_at,
+    }
+  })
+
+  let 抽取列表 = 抽取示例池片段(条目列表, 输入.count)
+  if (抽取列表.length === 0) {
+    throw new Error(`角色「${命中角色.name}」的示例池为空，请先在网页端添加或导入例句。`)
+  }
+
+  let 提示词 = 构建文风提示词(
+    { 名称: 命中角色.name, 描述: 命中角色.description, 透镜摘要: 命中角色.lens_summary },
+    抽取列表,
+  )
+
+  return { 找到: true, 提示词, 角色名: 命中角色.name, 抽取数量: 抽取列表.length }
+}

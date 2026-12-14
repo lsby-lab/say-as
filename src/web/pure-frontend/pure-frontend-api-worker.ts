@@ -8,6 +8,8 @@ import { 项目标识 } from '../../app/meta-info'
 import { 获得环境变量 } from '../../global/env/env'
 import { 全局资源 } from '../../global/global'
 import { init } from '../../init/init'
+import { 执行浏览器文风MCP请求 } from '../../interface-logic/style/style-mcp-dispatch'
+import { 文风中转操作, 文风中转操作模式 } from '../../model/style/style-relay-contract'
 import { 验证密码 } from '../../model/user/user-validation'
 import { 设置数据库文件名覆盖, 设置数据库校验日志id } from '../mock/db-dialect-mock'
 import { 启动运行日志收集 } from '../offline/offline-runtime-log'
@@ -37,6 +39,7 @@ type 本地Worker命令 =
   | { id: number; command: 'reset-database' }
   // 只确保数据库已初始化 (校验模式下会完成复制, 迁移与完整性检查), 供升级校验使用
   | { id: number; command: 'verify-ready' }
+  | { id: number; command: 'style-relay'; operation: 文风中转操作; expiresAt: number }
 type 本地Worker消息 = 本地API请求 | 本地Worker命令
 // slotSwitched 为 true 表示当前指针已不是本 Worker 打开的槽, 页面收到后刷新 (见 pure-frontend-client.ts)
 type 本地API响应 = { id: number; status: number; body: string; slotSwitched?: true }
@@ -171,6 +174,21 @@ async function 处理命令(命令: 本地Worker命令): Promise<本地API响应
     case 'verify-ready':
       await 确保已初始化()
       return 本地返回(命令.id, 'success', {})
+    case 'style-relay': {
+      await 确保已初始化()
+      if (获得环境变量().LOCAL_MODE !== true) throw new Error('浏览器 AI 中转需要启用本地模式')
+      let 用户 = await 全局资源
+        .获得数据库()
+        .获得句柄()
+        .selectFrom('user')
+        .select('id')
+        .where('name', '=', 获得环境变量().DEFAULT_SYSTEM_USER)
+        .executeTakeFirstOrThrow()
+      if (Number.isFinite(命令.expiresAt) === false || Date.now() >= 命令.expiresAt - 1000)
+        return 本地返回(命令.id, 'success', { type: 'error', message: '请求已超时，操作未执行，请重试' })
+      let 结果 = await 执行浏览器文风MCP请求(用户.id, 文风中转操作模式.parse(命令.operation))
+      return 本地返回(命令.id, 'success', 结果)
+    }
     case 'reset-database': {
       await 确保已初始化()
       let 数据库 = 全局资源.获得数据库().获得句柄()

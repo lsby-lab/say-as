@@ -42,5 +42,53 @@ model user {
   pwd      String // 密码
   is_admin Boolean // 是管理员
 
-  user_config user_config?
+  user_config        user_config?
+  style_roles        style_role[]
+  ai_provider_config ai_provider_config?
+}
+
+// 文风角色
+model style_role {
+  id         String   @id
+  created_at DateTime @default(now())
+  updated_at DateTime
+
+  user_id String
+  user    user   @relation(fields: [user_id], references: [id], onUpdate: Restrict, onDelete: Restrict)
+
+  name         String // 角色名称
+  description  String // 角色说明(必填)
+  lens_summary String @default("") // 最近一次心理学透镜分析摘要
+
+  examples style_example[]
+
+  @@unique([user_id, name])
+}
+
+// 文风示例池条目
+model style_example {
+  id         String   @id
+  created_at DateTime @default(now())
+
+  role_id String
+  role    style_role @relation(fields: [role_id], references: [id], onUpdate: Restrict, onDelete: Cascade)
+
+  content     String // 例句或片段内容
+  source_type String // 来源类型: 原始语料 | AI扩写 | 手动添加
+  enabled     Boolean @default(true) // 是否启用
+}
+
+// 用户 AI 模型配置
+model ai_provider_config {
+  id         String   @id
+  created_at DateTime @default(now())
+  updated_at DateTime
+
+  user_id String @unique
+  user    user   @relation(fields: [user_id], references: [id], onUpdate: Restrict, onDelete: Restrict)
+
+  base_url           String // OpenAI 兼容接口地址
+  api_key            String // API Key
+  model_name         String // 模型名称
+  supports_tool_call Boolean @default(true) // 是否支持函数调用
 }

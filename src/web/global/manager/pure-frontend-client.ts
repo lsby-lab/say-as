@@ -1,4 +1,5 @@
 import { 项目标识 } from '../../../app/meta-info'
+import { 文风中转操作 } from '../../../model/style/style-relay-contract'
 import { 纯前端数据库锁名, 运行锁控制句柄名 } from '../../offline/offline-protocol'
 import { 脱敏请求头, 获得请求体摘要 } from './api-log'
 import { 解析接口响应 } from './api-response'
@@ -9,6 +10,7 @@ export type 纯前端Worker请求 =
   | { command: 'reset-admin-password'; password: string }
   | { command: 'reset-database' }
   | { command: 'verify-ready' }
+  | { command: 'style-relay'; operation: 文风中转操作; expiresAt: number }
 
 type 纯前端Worker命令 = Extract<纯前端Worker请求, { command: string }>
 

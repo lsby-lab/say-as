@@ -25,6 +25,8 @@ export function getRawEnv<T extends z.ZodRawShape>(schema: z.ZodObject<T>): z.in
     JWT_EXPIRES_IN: process.env['JWT_EXPIRES_IN'],
     BCRYPT_ROUNDS: process.env['BCRYPT_ROUNDS'],
     BACKEND_URL: process.env['BACKEND_URL'],
+    MCP_RELAY_ENABLED: process.env['MCP_RELAY_ENABLED'],
+    MCP_RELAY_URL: process.env['MCP_RELAY_URL'],
   }
   return schema.parse(假环境变量)
 }

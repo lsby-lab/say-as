@@ -4,6 +4,33 @@ export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
   : ColumnType<T, T | undefined, T>;
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
+export type ai_provider_config = {
+    id: string;
+    created_at: Generated<string>;
+    updated_at: string;
+    user_id: string;
+    base_url: string;
+    api_key: string;
+    model_name: string;
+    supports_tool_call: Generated<number>;
+};
+export type style_example = {
+    id: string;
+    created_at: Generated<string>;
+    role_id: string;
+    content: string;
+    source_type: string;
+    enabled: Generated<number>;
+};
+export type style_role = {
+    id: string;
+    created_at: Generated<string>;
+    updated_at: string;
+    user_id: string;
+    name: string;
+    description: string;
+    lens_summary: Generated<string>;
+};
 export type system_config = {
     id: Generated<string>;
     created_at: Generated<string>;
@@ -27,6 +54,9 @@ export type user_config = {
     theme: string;
 };
 export type DB = {
+    ai_provider_config: ai_provider_config;
+    style_example: style_example;
+    style_role: style_role;
     system_config: system_config;
     user: user;
     user_config: user_config;

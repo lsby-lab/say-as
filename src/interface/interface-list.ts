@@ -39,6 +39,20 @@ import _src_interface_project_is_login_index_ts from './project/is-login/index'
 import _src_interface_project_local_login_index_ts from './project/local-login/index'
 import _src_interface_project_login_index_ts from './project/login/index'
 import _src_interface_project_register_index_ts from './project/register/index'
+import _src_interface_project_style_ai_config_get_index_ts from './project/style/ai-config-get/index'
+import _src_interface_project_style_ai_config_save_index_ts from './project/style/ai-config-save/index'
+import _src_interface_project_style_corpus_import_index_ts from './project/style/corpus-import/index'
+import _src_interface_project_style_example_add_index_ts from './project/style/example-add/index'
+import _src_interface_project_style_example_ai_generate_index_ts from './project/style/example-ai-generate/index'
+import _src_interface_project_style_example_batch_add_index_ts from './project/style/example-batch-add/index'
+import _src_interface_project_style_example_clear_ai_index_ts from './project/style/example-clear-ai/index'
+import _src_interface_project_style_example_delete_index_ts from './project/style/example-delete/index'
+import _src_interface_project_style_example_update_index_ts from './project/style/example-update/index'
+import _src_interface_project_style_role_create_index_ts from './project/style/role-create/index'
+import _src_interface_project_style_role_delete_index_ts from './project/style/role-delete/index'
+import _src_interface_project_style_role_detail_index_ts from './project/style/role-detail/index'
+import _src_interface_project_style_role_list_index_ts from './project/style/role-list/index'
+import _src_interface_project_style_role_update_index_ts from './project/style/role-update/index'
 import _src_interface_system_get_enable_registration_index_ts from './system/get-enable-registration/index'
 import _src_interface_system_get_interface_type_index_ts from './system/get-interface-type/index'
 import _src_interface_system_get_system_config_index_ts from './system/get-system-config/index'
@@ -90,6 +104,20 @@ export let interfaceApiList: 任意接口[] = [
   _src_interface_project_local_login_index_ts,
   _src_interface_project_login_index_ts,
   _src_interface_project_register_index_ts,
+  _src_interface_project_style_ai_config_get_index_ts,
+  _src_interface_project_style_ai_config_save_index_ts,
+  _src_interface_project_style_corpus_import_index_ts,
+  _src_interface_project_style_example_add_index_ts,
+  _src_interface_project_style_example_ai_generate_index_ts,
+  _src_interface_project_style_example_batch_add_index_ts,
+  _src_interface_project_style_example_clear_ai_index_ts,
+  _src_interface_project_style_example_delete_index_ts,
+  _src_interface_project_style_example_update_index_ts,
+  _src_interface_project_style_role_create_index_ts,
+  _src_interface_project_style_role_delete_index_ts,
+  _src_interface_project_style_role_detail_index_ts,
+  _src_interface_project_style_role_list_index_ts,
+  _src_interface_project_style_role_update_index_ts,
   _src_interface_system_get_enable_registration_index_ts,
   _src_interface_system_get_interface_type_index_ts,
   _src_interface_system_get_system_config_index_ts,

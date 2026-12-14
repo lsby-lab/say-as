@@ -64,6 +64,9 @@ let 环境变量模式 = z
     WEB_HMR_PORT: 端口,
     // 后端地址
     BACKEND_URL: z.string(),
+    // MCP 浏览器中转
+    MCP_RELAY_ENABLED: z.enum(['true', 'false']).transform((值): boolean => 值 === 'true'),
+    MCP_RELAY_URL: z.string(),
     // 系统用户
     DEFAULT_SYSTEM_USER: 非空字符串,
     DEFAULT_SYSTEM_PWD: z.string(),
@@ -79,7 +82,26 @@ let 环境变量模式 = z
 
 let 已加载环境变量: z.infer<typeof 环境变量模式> | null = null
 
+function 校验中转配置(配置: z.infer<typeof 环境变量模式>): void {
+  if (配置.MCP_RELAY_ENABLED === false) return
+  if (配置.BUILD_TARGET !== 'pure-frontend') throw new Error('MCP 中转仅供纯前端模式使用')
+  let 地址 = new URL(z.string().url().parse(配置.MCP_RELAY_URL))
+  if (
+    地址.protocol !== 'https:' &&
+    (地址.protocol !== 'http:' || ['localhost', '127.0.0.1'].includes(地址.hostname) === false)
+  ) {
+    throw new Error('MCP 中转必须使用 HTTPS，本机开发可使用 HTTP')
+  }
+  if (地址.username !== '' || 地址.password !== '' || 地址.search !== '' || 地址.hash !== '' || 地址.pathname !== '/') {
+    throw new Error('MCP 中转地址必须是无凭据、参数和路径的站点地址')
+  }
+}
+
 export function 获得环境变量(): z.infer<typeof 环境变量模式> {
-  if (已加载环境变量 === null) 已加载环境变量 = getRawEnv(环境变量模式)
+  if (已加载环境变量 === null) {
+    let 解析结果 = getRawEnv(环境变量模式)
+    校验中转配置(解析结果)
+    已加载环境变量 = 解析结果
+  }
   return 已加载环境变量
 }
