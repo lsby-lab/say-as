@@ -125,3 +125,39 @@ export function 打开角色编辑弹窗(现有角色: 文风角色摘要 | null
     }),
   )
 }
+
+export function 打开例句编辑弹窗(初始内容: string, 保存回调: (新内容: string) => Promise<void>): void {
+  let 输入框 = new 自动伸缩文本框({
+    占位符: '输入例句内容...',
+    值: 初始内容,
+    最小高度: '96px',
+    宿主样式: { width: '100%' },
+  })
+  let 尾部 = 创建元素('div', {
+    style: { display: 'flex', justifyContent: 'flex-end', gap: 'var(--间距-2)', marginTop: 'var(--间距-2)' },
+  })
+  let 内容 = 创建元素('div', {
+    style: { display: 'flex', flexDirection: 'column', gap: 'var(--间距-3)' },
+    children: [输入框, 尾部],
+  })
+  let 弹窗 = 显示模态框({ 标题: '编辑例句', 宽度: 'min(640px, calc(100vw - 32px))' }, 内容)
+  尾部.append(
+    new 普通按钮({ 文本: '取消', 点击处理函数: async (): Promise<void> => await 弹窗.关闭() }),
+    new 主要按钮({
+      文本: '保存',
+      点击处理函数: async (): Promise<void> => {
+        let 新内容 = 输入框.获得值().trim()
+        if (新内容 === '') {
+          警告提示('例句内容不能为空')
+          return
+        }
+        try {
+          await 保存回调(新内容)
+          await 弹窗.关闭()
+        } catch (错误) {
+          错误提示(错误 instanceof Error ? 错误.message : String(错误))
+        }
+      },
+    }),
+  )
+}

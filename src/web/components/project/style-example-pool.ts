@@ -1,10 +1,11 @@
 import { 文风角色摘要, 示例池条目 } from '../../../model/style/style-corpus'
 import { API管理器 } from '../../global/manager/api-manager'
-import { 显示输入对话框 } from '../../global/manager/dialog-manager'
+import { 显示确认对话框 } from '../../global/manager/dialog-manager'
 import { 创建元素 } from '../../global/tools/create-element'
 import { 主要按钮, 普通按钮 } from '../general/base/base-button'
 import { 普通输入框 } from '../general/form/form-input'
 import { 打开导入文章弹窗, 打开添加示例弹窗 } from './style-add-examples-modal'
+import { 打开例句编辑弹窗 } from './style-modals'
 
 export function 构建示例池卡片(参数: {
   role: 文风角色摘要
@@ -27,7 +28,7 @@ export function 构建示例池卡片(参数: {
         gap: 'var(--间距-3)',
       },
       children: [
-        创建元素('strong', { textContent: '示例池还是空的' }),
+        创建元素('strong', { textContent: '还没有例句' }),
         创建元素('p', {
           textContent:
             '点击下方「+ 添加例句」可以手填多条句子，也可以点「AI 生成」或「批量生成」，按角色说明冷启动出第一批例句。',
@@ -88,7 +89,7 @@ export function 构建示例池卡片(参数: {
           gap: 'var(--间距-2)',
         },
         children: [
-          创建元素('strong', { textContent: `示例池（共 ${examples.length} 条，启用 ${role.enabledCount} 条）` }),
+          创建元素('strong', { textContent: `例句（共 ${examples.length} 条，启用 ${role.enabledCount} 条）` }),
           创建元素('div', {
             style: { display: 'flex', gap: 'var(--间距-2)', flexWrap: 'wrap' },
             children: [
@@ -161,21 +162,23 @@ function 构建示例条目节点(条目: 示例池条目, 刷新列表: () => P
               new 普通按钮({
                 文本: '编辑',
                 尺寸: '紧凑',
-                点击处理函数: async (): Promise<void> => {
-                  let 新内容 = await 显示输入对话框('编辑例句内容：', 条目.content)
-                  if (新内容 === null || 新内容.trim() === '') return
-                  await API管理器.请求postJson并处理错误('/api/project/style/example-update', {
-                    exampleId: 条目.id,
-                    content: 新内容.trim(),
-                    enabled: 条目.enabled,
+                点击处理函数: (): void => {
+                  打开例句编辑弹窗(条目.content, async (新内容: string): Promise<void> => {
+                    await API管理器.请求postJson并处理错误('/api/project/style/example-update', {
+                      exampleId: 条目.id,
+                      content: 新内容,
+                      enabled: 条目.enabled,
+                    })
+                    await 刷新列表()
                   })
-                  await 刷新列表()
                 },
               }),
               new 普通按钮({
                 文本: '删除',
                 尺寸: '紧凑',
                 点击处理函数: async (): Promise<void> => {
+                  let 确认 = await 显示确认对话框('确定要删除这条例句吗？')
+                  if (确认 === false) return
                   await API管理器.请求postJson并处理错误('/api/project/style/example-delete', { exampleId: 条目.id })
                   await 刷新列表()
                 },

@@ -52,7 +52,7 @@ export class 文风工作台组件 extends 组件基类<发出事件类型, 监�
         paddingBottom: 'var(--间距-3)',
         borderBottom: '1px solid var(--边框颜色)',
       },
-      children: [创建元素('h1', { textContent: 'Say-As 文风角色与示例池', style: { margin: '0', fontSize: '20px' } })],
+      children: [创建元素('h1', { textContent: '文风工作台', style: { margin: '0', fontSize: '20px' } })],
     })
 
     let 左侧栏 = 创建元素('aside', {

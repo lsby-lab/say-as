@@ -5,10 +5,9 @@ import { 显示模态框 } from '../../global/manager/modal-manager'
 import { 成功提示, 警告提示 } from '../../global/manager/toast-manager'
 import { 创建元素 } from '../../global/tools/create-element'
 import { 主要按钮, 普通按钮 } from '../general/base/base-button'
-import { 普通输入框 } from '../general/form/form-input'
 import { 自动伸缩文本框 } from '../general/form/form-textarea'
 
-type 动态例句行 = { id: string; 输入框: 普通输入框; 来源: 例句来源类型 }
+type 动态例句行 = { id: string; 输入框: 自动伸缩文本框; 来源: 例句来源类型 }
 
 export function 打开添加示例弹窗(role: 文风角色摘要, 完成回调: () => Promise<void>): void {
   let 行列表: 动态例句行[] = []
@@ -22,10 +21,11 @@ export function 打开添加示例弹窗(role: 文风角色摘要, 完成回调:
     确认按钮?.设置文本(`确定入池 (${有效数} 条)`)
   }
 
-  let 创建输入框 = (初始值: string): 普通输入框 => {
-    let 输入 = new 普通输入框({
+  let 创建输入框 = (初始值: string): 自动伸缩文本框 => {
+    let 输入 = new 自动伸缩文本框({
       占位符: '输入例句，或点击右侧「AI 生成」自动填入...',
       值: 初始值,
+      最小高度: '42px',
       宿主样式: { flex: '1', minWidth: '0' },
     })
     输入.监听发出事件('输入', (): void => 更新确认按钮文本())

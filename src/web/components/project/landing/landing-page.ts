@@ -20,7 +20,6 @@ let 样式集 = {
     fontFamily: 'var(--字体家族)',
     background: 'var(--背景颜色)',
     position: 'relative',
-    overflow: 'hidden',
   },
   背景装饰: {
     position: 'absolute',
@@ -92,6 +91,9 @@ let 样式集 = {
 } as const
 
 let 页面样式 = `
+  .landing-container {
+    overflow: clip;
+  }
   .landing-footer a {
     color: inherit;
     text-decoration: none;
@@ -205,9 +207,7 @@ export class 落地页组件 extends 组件基类<发出事件类型, 监听事�
     let 宿主样式 = this.获得宿主样式()
     宿主样式.display = 'block'
     宿主样式.width = '100%'
-    宿主样式.height = '100%'
-    宿主样式.overflowX = 'hidden'
-    宿主样式.overflowY = 'auto'
+    宿主样式.minHeight = '100vh'
     宿主样式.backgroundColor = 'var(--背景颜色)'
     this.渲染()
   }
@@ -394,13 +394,13 @@ export class 落地页组件 extends 组件基类<发出事件类型, 监听事�
 
   private 渲染(): void {
     this.演示区容器 = 创建元素('section', {
-      style: { ...样式集.预览容器, animationDelay: '0.2s' },
+      style: { ...样式集.预览容器, animationDelay: '0.2s', scrollMarginTop: '24px' },
       className: 'animate-fade-in preview-container',
       children: 创建元素('div', { style: 样式集.预览框, className: 'preview-box', children: new 文风演示组件() }),
     })
 
     this.特性区容器 = 创建元素('section', {
-      style: { ...样式集.特性网格, animationDelay: '0.4s' },
+      style: { ...样式集.特性网格, animationDelay: '0.4s', scrollMarginTop: '24px' },
       className: 'animate-fade-in',
       children: 特性列表.map((特性) =>
         创建元素('div', {
@@ -437,6 +437,7 @@ export class 落地页组件 extends 组件基类<发出事件类型, 监听事�
 
     let 容器 = 创建元素('div', {
       style: 样式集.容器,
+      className: 'landing-container',
       children: [
         创建元素('style', { textContent: 页面样式 }),
         创建元素('div', { style: 样式集.背景装饰 }),
