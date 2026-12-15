@@ -52,6 +52,7 @@ import _src_interface_project_style_example_delete_index_ts from './project/styl
 import _src_interface_project_style_example_update_index_ts from './project/style/example-update/index'
 import _src_interface_project_style_role_create_index_ts from './project/style/role-create/index'
 import _src_interface_project_style_role_delete_index_ts from './project/style/role-delete/index'
+import _src_interface_project_style_role_description_generate_index_ts from './project/style/role-description-generate/index'
 import _src_interface_project_style_role_detail_index_ts from './project/style/role-detail/index'
 import _src_interface_project_style_role_list_index_ts from './project/style/role-list/index'
 import _src_interface_project_style_role_update_index_ts from './project/style/role-update/index'
@@ -119,6 +120,7 @@ export let interfaceApiList: 任意接口[] = [
   _src_interface_project_style_example_update_index_ts,
   _src_interface_project_style_role_create_index_ts,
   _src_interface_project_style_role_delete_index_ts,
+  _src_interface_project_style_role_description_generate_index_ts,
   _src_interface_project_style_role_detail_index_ts,
   _src_interface_project_style_role_list_index_ts,
   _src_interface_project_style_role_update_index_ts,

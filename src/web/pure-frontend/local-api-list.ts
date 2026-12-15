@@ -24,6 +24,7 @@ import _src_interface_project_style_example_delete_index from '../../interface/p
 import _src_interface_project_style_example_update_index from '../../interface/project/style/example-update/index'
 import _src_interface_project_style_role_create_index from '../../interface/project/style/role-create/index'
 import _src_interface_project_style_role_delete_index from '../../interface/project/style/role-delete/index'
+import _src_interface_project_style_role_description_generate_index from '../../interface/project/style/role-description-generate/index'
 import _src_interface_project_style_role_detail_index from '../../interface/project/style/role-detail/index'
 import _src_interface_project_style_role_list_index from '../../interface/project/style/role-list/index'
 import _src_interface_project_style_role_update_index from '../../interface/project/style/role-update/index'
@@ -60,6 +61,7 @@ export let 本地接口列表 = [
   _src_interface_project_style_example_update_index,
   _src_interface_project_style_role_create_index,
   _src_interface_project_style_role_delete_index,
+  _src_interface_project_style_role_description_generate_index,
   _src_interface_project_style_role_detail_index,
   _src_interface_project_style_role_list_index,
   _src_interface_project_style_role_update_index,

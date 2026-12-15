@@ -48,13 +48,7 @@ export class AI模型配置面板组件 extends 组件基类<发出事件类型,
 
     let 标题区 = 创建元素('div', {
       style: { display: 'flex', flexDirection: 'column', gap: 'var(--间距-1)' },
-      children: [
-        创建元素('h2', { textContent: 'AI 模型服务配置', style: { margin: '0', fontSize: '18px' } }),
-        创建元素('p', {
-          textContent: '配置 OpenAI 兼容接口用于文风例句生成与心理学透镜分析。配置与密钥仅保存在本地数据库。',
-          style: { margin: '0', fontSize: 'var(--字号-小)', color: 'var(--次要文字颜色)' },
-        }),
-      ],
+      children: [创建元素('h2', { textContent: 'AI 模型服务配置', style: { margin: '0', fontSize: '18px' } })],
     })
 
     let 服务商栏 = 创建元素('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 'var(--间距-2)' } })
@@ -146,7 +140,7 @@ export class AI模型配置面板组件 extends 组件基类<发出事件类型,
     })
     this.候选模型容器 = 候选模型容器
 
-    let 工具调用勾选 = new 复选框({ 标签: '模型支持函数调用（Tool Call，心理学透镜分析使用）', 值: true })
+    let 工具调用勾选 = new 复选框({ 标签: '支持函数调用', 值: true })
     this.工具调用勾选 = 工具调用勾选
 
     let 测试状态徽章 = 创建元素('span', {

@@ -5,7 +5,7 @@ import { 显示确认对话框 } from '../../global/manager/dialog-manager'
 import { 成功提示, 错误提示 } from '../../global/manager/toast-manager'
 import { 创建元素 } from '../../global/tools/create-element'
 import { 主要按钮, 普通按钮 } from '../general/base/base-button'
-import { 构建示例池卡片, type 来源筛选 } from './style-example-pool'
+import { 构建示例池卡片 } from './style-example-pool'
 import { 打开角色编辑弹窗 } from './style-modals'
 
 type 发出事件类型 = {}
@@ -19,7 +19,6 @@ export class 文风工作台组件 extends 组件基类<发出事件类型, 监�
   private 角色列表: 文风角色摘要[] = []
   private 当前角色id: string | null = null
   private 当前角色详情: { role: 文风角色摘要; examples: 示例池条目[] } | null = null
-  private 当前筛选: 来源筛选 = '全部'
 
   private 左侧列表容器: HTMLDivElement | null = null
   private 右侧详情容器: HTMLElement | null = null
@@ -53,18 +52,7 @@ export class 文风工作台组件 extends 组件基类<发出事件类型, 监�
         paddingBottom: 'var(--间距-3)',
         borderBottom: '1px solid var(--边框颜色)',
       },
-      children: [
-        创建元素('div', {
-          style: { display: 'flex', flexDirection: 'column', gap: 'var(--间距-1)' },
-          children: [
-            创建元素('h1', { textContent: 'Say-As 文风角色与示例池', style: { margin: '0', fontSize: '20px' } }),
-            创建元素('span', {
-              textContent: '纯前端本地存储 · 手动或 AI 辅助构建角色示例池 · 经 MCP 注入本地智能体',
-              style: { fontSize: 'var(--字号-小)', color: 'var(--次要文字颜色)' },
-            }),
-          ],
-        }),
-      ],
+      children: [创建元素('h1', { textContent: 'Say-As 文风角色与示例池', style: { margin: '0', fontSize: '20px' } })],
     })
 
     let 左侧栏 = 创建元素('aside', {
@@ -93,7 +81,17 @@ export class 文风工作台组件 extends 组件基类<发出事件类型, 监�
           new 主要按钮({
             文本: '+ 新建角色',
             尺寸: '紧凑',
-            点击处理函数: (): void => {
+            点击处理函数: async (): Promise<void> => {
+              try {
+                let 配置结果 = await API管理器.请求postJson并处理错误('/api/project/style/ai-config-get', {})
+                if (配置结果.config === null) {
+                  错误提示('请先在「AI 模型配置」中完成模型配置后再创建角色')
+                  return
+                }
+              } catch (错误) {
+                错误提示(`检查 AI 配置失败：${错误 instanceof Error ? 错误.message : String(错误)}`)
+                return
+              }
               打开角色编辑弹窗(null, async (新id?: string): Promise<void> => {
                 if (新id !== undefined) this.当前角色id = 新id
                 await this.加载角色列表()
@@ -291,33 +289,12 @@ export class 文风工作台组件 extends 组件基类<发出事件类型, 监�
             }),
           ],
         }),
-        ...(role.lensSummary !== ''
-          ? [
-              创建元素('pre', {
-                textContent: `最近一次心理学文风透镜摘要：\n${role.lensSummary}`,
-                style: {
-                  margin: '0',
-                  padding: 'var(--间距-2) var(--间距-3)',
-                  background: 'var(--面板背景颜色)',
-                  borderRadius: 'var(--圆角-中)',
-                  fontSize: 'var(--字号-小)',
-                  color: 'var(--次要文字颜色)',
-                  whiteSpace: 'pre-wrap',
-                },
-              }),
-            ]
-          : []),
       ],
     })
 
     let 池子卡片 = 构建示例池卡片({
       role,
       examples,
-      当前筛选: this.当前筛选,
-      切换筛选: (新筛选: 来源筛选): void => {
-        this.当前筛选 = 新筛选
-        this.渲染右侧详情()
-      },
       刷新列表: async (): Promise<void> => {
         await this.加载角色列表()
       },

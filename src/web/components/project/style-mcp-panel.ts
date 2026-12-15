@@ -44,7 +44,7 @@ export class MCP接入面板组件 extends 组件基类<发出事件类型, 监�
         创建元素('h2', { textContent: 'MCP 本地智能体接入', style: { margin: '0', fontSize: '18px' } }),
         创建元素('p', {
           textContent:
-            '纯前端模式下，浏览器会通过中转服务接收本地智能体（如 Claude Desktop、Cursor、Antigravity 等）的 MCP 工具调用，所有角色与例句数据保留在本地浏览器。使用期间请保持本页面打开。',
+            '通过中转服务让本地智能体（如 Claude Desktop、Cursor、Antigravity 等）接入你的角色文风 MCP 工具，使用期间请保持本页面打开。',
           style: { margin: '0', fontSize: 'var(--字号-小)', color: 'var(--次要文字颜色)' },
         }),
       ],

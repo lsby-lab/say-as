@@ -216,6 +216,9 @@ export async function 创建文风角色(
   用户id: string,
   输入: { name: string; description: string },
 ): Promise<{ id: string }> {
+  let 模型配置 = await 读取AI模型配置(数据库, 用户id)
+  if (模型配置 === null) throw new Error('请先在「AI 模型配置」中完成模型配置后再创建角色')
+
   let 名称 = 输入.name.trim()
   let 说明 = 输入.description.trim()
   if (名称 === '') throw new Error('角色名称不能为空')
