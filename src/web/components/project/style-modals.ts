@@ -1,4 +1,4 @@
-import { 生成随机风格参数, 风格参数选项字典 } from '../../../model/style/runtime/random-style'
+import { 风格参数选项字典 } from '../../../model/style/runtime/random-style'
 import type { 可选风格参数V3, 文风角色摘要 } from '../../../model/style/style-role-contract'
 import { API管理器 } from '../../global/manager/api-manager'
 import { 显示模态框 } from '../../global/manager/modal-manager'
@@ -314,22 +314,45 @@ export function 打开角色编辑弹窗(现有角色: 文风角色摘要 | null
     结尾标点下拉.设置值(参数.韵律?.偏好结尾标点 ?? '__unset__')
   }
 
-  let 生成名称与简介 = async (按钮: 主要按钮 | 普通按钮, 原文: string, 未配置提示: string): Promise<void> => {
+  let 灵感输入 = new 普通输入框({
+    占位符: '输入一句话灵感（如：毒舌小学生、暴躁吐槽程序员），留空则随机抽卡',
+    值: '',
+    宿主样式: { flex: '1', minWidth: '220px' },
+  })
+
+  let 调用AI生成 = async (
+    按钮: 主要按钮 | 普通按钮,
+    原文: string,
+    模式: '灵感或随机' | '按当前参数',
+  ): Promise<void> => {
     按钮.设置加载中(true)
     按钮.设置文本('AI 生成中...')
     try {
       let 配置结果 = await API管理器.请求postJson并处理错误('/api/project/style/ai-config-get', {})
       if (配置结果.config === null) {
-        警告提示(未配置提示)
+        警告提示('请先在「系统 -> AI 模型服务」中配置并保存模型连接信息')
         return
       }
-      let 结果 = await API管理器.请求postJson并处理错误('/api/project/style/role-random-describe', {
-        randomize: false,
-        styleParams: 收集参数(),
-      })
+      let 灵感文本 = 灵感输入.获得值().trim()
+      let 请求参数 =
+        模式 === '按当前参数'
+          ? { randomize: false, styleParams: 收集参数() }
+          : 灵感文本 !== ''
+            ? { randomize: false, inspiration: 灵感文本 }
+            : { randomize: true }
+      let 结果 = await API管理器.请求postJson并处理错误('/api/project/style/role-random-describe', 请求参数)
+      if (模式 === '灵感或随机') {
+        回填参数(结果.styleParams)
+      }
       名称输入.设置值(结果.suggestedName)
       简介输入.设置值(结果.description)
-      成功提示('已由 AI 生成角色名称与简介')
+      成功提示(
+        模式 === '按当前参数'
+          ? '已按当前参数生成名称与简介'
+          : 灵感文本 !== ''
+            ? '已按灵感生成角色配置与简介'
+            : '已随机抽卡并完成 AI 一致性协调',
+      )
     } catch {
       // API管理器.请求postJson并处理错误 已自动弹出错误提示，避免重复弹窗
     } finally {
@@ -338,25 +361,19 @@ export function 打开角色编辑弹窗(现有角色: 文风角色摘要 | null
     }
   }
 
-  let 随机参数按钮 = new 主要按钮({
-    文本: '一键随机全部（AI 起名与简介）',
+  let 一键生成按钮 = new 主要按钮({
+    文本: 'AI 一键生成',
     尺寸: '紧凑',
     点击处理函数: async (): Promise<void> => {
-      let 随机结果 = 生成随机风格参数()
-      回填参数(随机结果)
-      await 生成名称与简介(
-        随机参数按钮,
-        '一键随机全部（AI 起名与简介）',
-        '参数已随机，但需要先配置 AI 才能生成名称和简介',
-      )
+      await 调用AI生成(一键生成按钮, 'AI 一键生成', '灵感或随机')
     },
   })
 
   let 归纳简介按钮 = new 普通按钮({
-    文本: 'AI 生成名称与简介',
+    文本: '按当前参数生成名称与简介',
     尺寸: '紧凑',
     点击处理函数: async (): Promise<void> => {
-      await 生成名称与简介(归纳简介按钮, 'AI 生成名称与简介', '需要先配置 AI 才能生成名称和简介')
+      await 调用AI生成(归纳简介按钮, '按当前参数生成名称与简介', '按当前参数')
     },
   })
 
@@ -373,20 +390,80 @@ export function 打开角色编辑弹窗(现有角色: 文风角色摘要 | null
       gap: '12px',
       maxHeight: '72vh',
       overflowY: 'auto',
-      paddingRight: '4px',
+      padding: '2px 4px',
     },
   })
 
   let 顶部操作栏 = 创建元素('div', {
-    style: { display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', justifyContent: 'space-between' },
+    style: {
+      display: 'flex',
+      flexDirection: 'column',
+      gap: '8px',
+      padding: '10px 12px',
+      background: 'var(--表面背景颜色, rgba(255, 255, 255, 0.03))',
+      border: '1px solid var(--边框颜色)',
+      borderRadius: 'var(--圆角-中)',
+    },
     children: [
-      创建元素('span', {
-        textContent: '留空项将在写作时取默认值或由 MCP 智能体自由发挥。',
-        style: { fontSize: '12px', color: 'var(--次要文字颜色)' },
+      创建元素('div', {
+        textContent: '输入一句话灵感即可由 AI 自动生成整套风格与白话简介；留空点击生成则随机抽卡并自动做一致性微调。',
+        style: { fontSize: '12px', color: 'var(--次要文字颜色)', lineHeight: '1.5' },
       }),
       创建元素('div', {
-        style: { display: 'flex', gap: '8px', flexWrap: 'wrap' },
-        children: [归纳简介按钮, 随机参数按钮],
+        style: { display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' },
+        children: [灵感输入, 一键生成按钮],
+      }),
+    ],
+  })
+
+  let 高级参数折叠区 = 创建元素('details', {
+    style: { border: '1px solid var(--边框颜色)', borderRadius: 'var(--圆角-中)', padding: '8px 12px' },
+    children: [
+      创建元素('summary', {
+        textContent: '高级参数（自动生成后可展开微调）',
+        style: {
+          cursor: 'pointer',
+          fontSize: '13px',
+          fontWeight: '600',
+          color: 'var(--次要文字颜色)',
+          userSelect: 'none',
+        },
+      }),
+      创建元素('div', {
+        style: { display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '10px' },
+        children: [
+          创建元素('div', { style: { display: 'flex', justifyContent: 'flex-end' }, children: [归纳简介按钮] }),
+          构建分组标题('人设关系与内容组织'),
+          两列网格([
+            包裹字段('权力差（-1 ~ 1）', 权力差输入),
+            包裹字段('社交距离（0 ~ 1）', 社交距离输入),
+            包裹字段('事件颗粒度', 事件颗粒度下拉),
+            包裹字段('允许现场闲笔', 允许闲笔下拉),
+            包裹字段('叙事推进偏好', 叙事推进下拉),
+            包裹字段('段落合并倾向', 段落合并下拉),
+          ]),
+          构建分组标题('语用与态度策略'),
+          两列网格([
+            包裹字段('礼貌缓冲倾向', 缓冲倾向下拉),
+            包裹字段('言语行为语力偏好', 语力偏好下拉),
+            包裹字段('情绪波动幅度', 情绪波动下拉),
+            包裹字段('评价介入倾向', 介入倾向下拉),
+            包裹字段('修饰克制度', 修饰克制下拉),
+            包裹字段('评价密度', 评价密度下拉),
+          ]),
+          构建分组标题('裁剪、词汇与韵律'),
+          两列网格([
+            包裹字段('信息省略倾向', 省略倾向下拉),
+            包裹字段('句法合并倾向', 句法合并下拉),
+            包裹字段('词汇语域倾向', 语域倾向下拉),
+            包裹字段('虚词密度倾向', 虚词密度下拉),
+            包裹字段('句长倾向', 句长倾向下拉),
+            包裹字段('停顿节奏倾向', 停顿节奏下拉),
+            包裹字段('最小句长（字）', 最小句长输入),
+            包裹字段('最大句长（字）', 最大句长输入),
+            包裹字段('偏好结尾标点', 结尾标点下拉),
+          ]),
+        ],
       }),
     ],
   })
@@ -394,37 +471,8 @@ export function 打开角色编辑弹窗(现有角色: 文风角色摘要 | null
   内容.append(
     顶部操作栏,
     两列网格([包裹字段('角色名称', 名称输入), 包裹字段('听话人称呼（选填）', 听话人输入)]),
-    包裹字段('角色简介（手填或修改）', 简介输入),
-    构建分组标题('人设关系与内容组织'),
-    两列网格([
-      包裹字段('权力差（-1 ~ 1）', 权力差输入),
-      包裹字段('社交距离（0 ~ 1）', 社交距离输入),
-      包裹字段('事件颗粒度', 事件颗粒度下拉),
-      包裹字段('允许现场闲笔', 允许闲笔下拉),
-      包裹字段('叙事推进偏好', 叙事推进下拉),
-      包裹字段('段落合并倾向', 段落合并下拉),
-    ]),
-    构建分组标题('语用与态度策略'),
-    两列网格([
-      包裹字段('礼貌缓冲倾向', 缓冲倾向下拉),
-      包裹字段('言语行为语力偏好', 语力偏好下拉),
-      包裹字段('情绪波动幅度', 情绪波动下拉),
-      包裹字段('评价介入倾向', 介入倾向下拉),
-      包裹字段('修饰克制度', 修饰克制下拉),
-      包裹字段('评价密度', 评价密度下拉),
-    ]),
-    构建分组标题('裁剪、词汇与韵律'),
-    两列网格([
-      包裹字段('信息省略倾向', 省略倾向下拉),
-      包裹字段('句法合并倾向', 句法合并下拉),
-      包裹字段('词汇语域倾向', 语域倾向下拉),
-      包裹字段('虚词密度倾向', 虚词密度下拉),
-      包裹字段('句长倾向', 句长倾向下拉),
-      包裹字段('停顿节奏倾向', 停顿节奏下拉),
-      包裹字段('最小句长（字）', 最小句长输入),
-      包裹字段('最大句长（字）', 最大句长输入),
-      包裹字段('偏好结尾标点', 结尾标点下拉),
-    ]),
+    包裹字段('角色简介（可手改）', 简介输入),
+    高级参数折叠区,
   )
 
   let 尾部 = 创建元素('div', {

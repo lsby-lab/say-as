@@ -16,7 +16,13 @@ let 接口逻辑实现 = 接口逻辑
     接口逻辑.构造(
       [
         new JSON参数解析插件(
-          z.object({ randomize: z.boolean(), styleParams: 可选风格参数V3Schema.optional() }).strict(),
+          z
+            .object({
+              randomize: z.boolean(),
+              inspiration: z.string().trim().optional(),
+              styleParams: 可选风格参数V3Schema.optional(),
+            })
+            .strict(),
           {},
         ),
         kysely插件,

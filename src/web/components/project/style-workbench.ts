@@ -2,7 +2,7 @@ import type { 可选风格参数V3, 文风角色摘要 } from '../../../model/st
 import { 组件基类 } from '../../base/base'
 import { API管理器 } from '../../global/manager/api-manager'
 import { 显示确认对话框 } from '../../global/manager/dialog-manager'
-import { 成功提示, 错误提示 } from '../../global/manager/toast-manager'
+import { 成功提示, 警告提示, 错误提示 } from '../../global/manager/toast-manager'
 import { 创建元素 } from '../../global/tools/create-element'
 import { 主要按钮, 普通按钮 } from '../general/base/base-button'
 import { 打开角色编辑弹窗 } from './style-modals'
@@ -129,7 +129,16 @@ export class 文风工作台组件 extends 组件基类<发出事件类型, 监�
           new 主要按钮({
             文本: '+ 新建角色',
             尺寸: '紧凑',
-            点击处理函数: (): void => {
+            点击处理函数: async (): Promise<void> => {
+              try {
+                let 配置结果 = await API管理器.请求postJson并处理错误('/api/project/style/ai-config-get', {})
+                if (配置结果.config === null) {
+                  警告提示('请先在「系统 -> AI 模型服务」中配置并保存模型连接信息，才能新建角色')
+                  return
+                }
+              } catch {
+                return
+              }
               打开角色编辑弹窗(null, async (新id?: string): Promise<void> => {
                 if (新id !== undefined) this.当前角色id = 新id
                 await this.加载角色列表()
