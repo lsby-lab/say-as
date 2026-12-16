@@ -1,20 +1,59 @@
+import {
+  IR写作会话,
+  可选风格参数Schema,
+  type 会话推进结果,
+  type 可选风格参数配置,
+} from '@lsby/writing-style-benchmark-ir-pipeline'
 import * as z from 'zod-mcp'
 import { 全局资源 } from '../../global/global'
-import { 默认抽样数量 } from '../../model/style/style-corpus'
-import { 按角色名抽取文风提示 } from './style-corpus-logic'
-import { 列出文风角色 } from './style-role-logic'
+import { 生成随机风格参数 } from '../../model/style/runtime/random-style'
+import { 列出文风角色, 创建文风角色, 删除文风角色, 按角色名查找文风角色, 更新文风角色 } from './style-role-logic'
 
 export type 文风MCP工具结果 = { content: { type: 'text'; text: string }[]; isError?: boolean }
 
 export type 文风MCP工具定义 = { name: string; description: string; inputSchema: Record<string, unknown> }
 
-let 列出角色参数模式 = z.object({}).strict()
-let 抽取例句参数模式 = z
+let 无参数模式 = z.object({}).strict()
+
+let 创建角色参数模式 = z
   .object({
-    role_name: z.string().trim().min(1).describe('要模仿的角色名称，支持模糊匹配。'),
-    count: z.number().int().min(1).max(60).optional().describe(`抽取的参考例句数量，默认 ${默认抽样数量} 条。`),
+    name: z.string().trim().min(1).describe('角色名称'),
+    description: z.string().trim().min(1).describe('由你根据风格参数归纳的角色整体心理姿态与文风描述'),
+    style: 可选风格参数Schema.describe('该角色对应的各语言学与语用学风格参数'),
   })
   .strict()
+
+let 更新角色参数模式 = z
+  .object({
+    role_name: z.string().trim().min(1).describe('要修改的现有角色名称，支持模糊匹配'),
+    new_name: z.string().trim().min(1).optional().describe('可选：新的角色名称'),
+    description: z.string().trim().min(1).optional().describe('可选：更新后的角色描述'),
+    style: 可选风格参数Schema.optional().describe('可选：更新后的风格参数（全量替换 style 字段）'),
+  })
+  .strict()
+
+let 删除角色参数模式 = z
+  .object({ role_name: z.string().trim().min(1).describe('要删除的角色名称，支持模糊匹配') })
+  .strict()
+
+let 启动IR参数模式 = z
+  .object({
+    task: z.string().trim().min(1).describe('用户的完整写作任务描述（含题材、要求与字数等）'),
+    role_name: z.string().trim().min(1).optional().describe('可选：引用已保存的文风角色名称，支持模糊匹配'),
+    style: 可选风格参数Schema
+      .optional()
+      .describe('可选：直接从用户自然语言中提取的风格参数（可单独使用，也可覆盖 role_name 的部分参数）'),
+  })
+  .strict()
+
+let 提交IR参数模式 = z
+  .object({
+    sessionId: z.string().trim().min(1).describe('ir_start 返回的 sessionId'),
+    payload: z.unknown().describe('严格符合上一步返回的 jsonSchema 的 JSON 对象'),
+  })
+  .strict()
+
+let 活跃会话表 = new Map<string, { 用户id: string; 会话: IR写作会话 }>()
 
 function 转换JSONSchema(模式: z.ZodTypeAny): Record<string, unknown> {
   let 副本: Record<string, unknown> = { ...z.toJSONSchema(模式) }
@@ -22,19 +61,84 @@ function 转换JSONSchema(模式: z.ZodTypeAny): Record<string, unknown> {
   return 副本
 }
 
+function 格式化IR推进结果(结果: 会话推进结果): 文风MCP工具结果 {
+  if (结果.状态 === '等待输入') {
+    return {
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({
+            status: 'awaiting_input',
+            sessionId: 结果.会话id,
+            step: 结果.说明书.步骤,
+            instruction: '请严格按 systemPrompt、userPrompt 与 jsonSchema 推理生成结果对象，然后调用 ir_submit 提交。',
+            systemPrompt: 结果.说明书.系统提示,
+            userPrompt: 结果.说明书.用户提示,
+            jsonSchema: 结果.说明书.jsonSchema,
+          }),
+        },
+      ],
+    }
+  }
+  if (结果.状态 === '校验失败') {
+    return {
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({
+            status: 'validation_error',
+            sessionId: 结果.会话id,
+            error: 结果.错误信息,
+            instruction: '上一步提交未通过校验，请根据 error 中的具体原因修复 JSON 后重新调用 ir_submit 提交。',
+            step: 结果.说明书.步骤,
+            systemPrompt: 结果.说明书.系统提示,
+            userPrompt: 结果.说明书.用户提示,
+            jsonSchema: 结果.说明书.jsonSchema,
+          }),
+        },
+      ],
+    }
+  }
+  活跃会话表.delete(结果.会话id)
+  return {
+    content: [{ type: 'text', text: JSON.stringify({ status: 'completed', sessionId: 结果.会话id, text: 结果.正文 }) }],
+  }
+}
+
 export function 获得文风MCP工具定义列表(): 文风MCP工具定义[] {
   return [
     {
       name: 'list_style_roles',
-      description:
-        '列出当前所有可用的文风角色及其说明与示例池数量。在用户要求“以某人的风格写作”但尚未确认精确角色名时先调用此工具。',
-      inputSchema: 转换JSONSchema(列出角色参数模式),
+      description: '列出当前所有可用的文风角色及其 AI 描述与风格参数配置。',
+      inputSchema: 转换JSONSchema(无参数模式),
     },
     {
-      name: 'get_style_examples',
+      name: 'random_style_params',
       description:
-        '从指定文风角色的示例池中随机抽取参考例句，返回风格模仿提示词。当用户要求以特定角色/作者风格撰写内容时调用。',
-      inputSchema: 转换JSONSchema(抽取例句参数模式),
+        '随机抽取一套完整的语言学与语用学风格参数模板（不含角色名与人格描述）。适合在用户想“随机捏一个新角色”时先调用此工具获取随机参数，再由你结合参数推导出角色名称和描述后调用 create_style_role 保存。',
+      inputSchema: 转换JSONSchema(无参数模式),
+    },
+    {
+      name: 'create_style_role',
+      description: '创建并保存一个新的文风角色。需由你填写角色名称、总结好的描述以及各语言学风格参数。',
+      inputSchema: 转换JSONSchema(创建角色参数模式),
+    },
+    {
+      name: 'update_style_role',
+      description: '更新已有文风角色的名称、描述或风格参数。',
+      inputSchema: 转换JSONSchema(更新角色参数模式),
+    },
+    { name: 'delete_style_role', description: '删除指定的文风角色。', inputSchema: 转换JSONSchema(删除角色参数模式) },
+    {
+      name: 'ir_start',
+      description:
+        '启动受控写作会话（工作流：调用 ir_start -> 按返回的说明书与 jsonSchema 推理并反复调用 ir_submit 提交 -> 直到 status 为 completed 输出 text）。既可传 role_name 加载已保存角色，也可直接通过 style 参数言出法随，或两者叠加覆盖。',
+      inputSchema: 转换JSONSchema(启动IR参数模式),
+    },
+    {
+      name: 'ir_submit',
+      description: '提交当前步骤的 JSON 推理结果并推进受控写作会话，直至 status 为 completed。',
+      inputSchema: 转换JSONSchema(提交IR参数模式),
     },
   ]
 }
@@ -48,31 +152,125 @@ export async function 执行文风MCP工具(
 
   try {
     if (工具名 === 'list_style_roles') {
-      列出角色参数模式.parse(原始参数)
+      无参数模式.parse(原始参数)
       let 角色列表 = await 列出文风角色(数据库, 用户id)
       if (角色列表.length === 0) {
-        return { content: [{ type: 'text', text: '当前没有任何文风角色，请先在网页端创建角色并添加例句。' }] }
+        return {
+          content: [
+            {
+              type: 'text',
+              text: '当前没有任何文风角色。你可以调用 random_style_params 随机抽一套参数，或直接设计参数并调用 create_style_role 创建角色，也可以直接用 ir_start 的 style 参数写作。',
+            },
+          ],
+        }
       }
-      let 行 = 角色列表.map((角色): string => {
-        return `- ${角色.name}（可用例句 ${角色.enabledCount} 条）- ${角色.description}`
-      })
+      let 行 = 角色列表.map(
+        (角色) => `- ${角色.name}：${角色.description}（参数：${JSON.stringify(角色.styleParams)}）`,
+      )
       return { content: [{ type: 'text', text: `当前可用文风角色：\n${行.join('\n')}` }] }
     }
 
-    if (工具名 === 'get_style_examples') {
-      let 参数 = 抽取例句参数模式.parse(原始参数)
-      let 结果 = await 按角色名抽取文风提示(数据库, 用户id, {
-        roleName: 参数.role_name,
-        count: 参数.count ?? 默认抽样数量,
-      })
-      if (结果.找到 === false) {
-        let 提示 =
-          结果.可用角色列表.length > 0
-            ? `未找到角色「${参数.role_name}」。当前可用角色有：${结果.可用角色列表.join('、')}`
-            : `未找到角色「${参数.role_name}」，且当前还没有创建任何角色。`
-        return { content: [{ type: 'text', text: 提示 }], isError: true }
+    if (工具名 === 'random_style_params') {
+      无参数模式.parse(原始参数)
+      let 随机全量 = 生成随机风格参数()
+      let 候选参数: 可选风格参数配置 = {
+        权力差: 随机全量.权力差,
+        社交距离: 随机全量.社交距离,
+        内容: 随机全量.内容,
+        话语: 随机全量.话语,
+        礼貌: 随机全量.礼貌,
+        言语行为: 随机全量.言语行为,
+        评价: 随机全量.评价,
+        裁剪: 随机全量.裁剪,
+        词汇: 随机全量.词汇,
+        韵律: 随机全量.韵律,
       }
-      return { content: [{ type: 'text', text: 结果.提示词 }] }
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify({
+              style: 候选参数,
+              instruction:
+                '请根据以上随机抽取的语言学参数，为这个角色构思一个贴合的角色名与 30-80 字人格风格描述，然后调用 create_style_role 保存（或先展示给用户确认）。',
+            }),
+          },
+        ],
+      }
+    }
+
+    if (工具名 === 'create_style_role') {
+      let 参数 = 创建角色参数模式.parse(原始参数)
+      let 创建结果 = await 创建文风角色(数据库, 用户id, {
+        name: 参数.name,
+        description: 参数.description,
+        styleParams: 参数.style,
+      })
+      return {
+        content: [{ type: 'text', text: JSON.stringify({ id: 创建结果.id, name: 参数.name, status: 'created' }) }],
+      }
+    }
+
+    if (工具名 === 'update_style_role') {
+      let 参数 = 更新角色参数模式.parse(原始参数)
+      let 角色 = await 按角色名查找文风角色(数据库, 用户id, 参数.role_name)
+      if (角色 === null) {
+        return { content: [{ type: 'text', text: `未找到角色「${参数.role_name}」` }], isError: true }
+      }
+      await 更新文风角色(数据库, 用户id, {
+        id: 角色.id,
+        ...(参数.new_name !== undefined ? { name: 参数.new_name } : {}),
+        ...(参数.description !== undefined ? { description: 参数.description } : {}),
+        ...(参数.style !== undefined ? { styleParams: 参数.style } : {}),
+      })
+      return {
+        content: [
+          { type: 'text', text: JSON.stringify({ id: 角色.id, name: 参数.new_name ?? 角色.name, status: 'updated' }) },
+        ],
+      }
+    }
+
+    if (工具名 === 'delete_style_role') {
+      let 参数 = 删除角色参数模式.parse(原始参数)
+      let 角色 = await 按角色名查找文风角色(数据库, 用户id, 参数.role_name)
+      if (角色 === null) {
+        return { content: [{ type: 'text', text: `未找到角色「${参数.role_name}」` }], isError: true }
+      }
+      await 删除文风角色(数据库, 用户id, 角色.id)
+      return { content: [{ type: 'text', text: JSON.stringify({ id: 角色.id, name: 角色.name, status: 'deleted' }) }] }
+    }
+
+    if (工具名 === 'ir_start') {
+      let 参数 = 启动IR参数模式.parse(原始参数)
+      let 合并参数: 可选风格参数配置 | undefined = 参数.style
+
+      if (参数.role_name !== undefined) {
+        let 角色 = await 按角色名查找文风角色(数据库, 用户id, 参数.role_name)
+        if (角色 === null) {
+          let 全部 = await 列出文风角色(数据库, 用户id)
+          let 可用 = 全部.map((r) => r.name)
+          let 提示 =
+            可用.length > 0
+              ? `未找到角色「${参数.role_name}」。当前可用角色有：${可用.join('、')}`
+              : `未找到角色「${参数.role_name}」，且当前还没有创建任何角色。`
+          return { content: [{ type: 'text', text: 提示 }], isError: true }
+        }
+        合并参数 = { 角色名称: 角色.name, 心理与姿态描述: 角色.description, ...角色.styleParams, ...参数.style }
+      }
+
+      let { 会话, 结果 } = await IR写作会话.启动({ 写作任务: 参数.task, 风格: 合并参数 })
+      活跃会话表.set(会话.会话id, { 用户id, 会话 })
+      return 格式化IR推进结果(结果)
+    }
+
+    if (工具名 === 'ir_submit') {
+      let 参数 = 提交IR参数模式.parse(原始参数)
+      let 记录 = 活跃会话表.get(参数.sessionId)
+      if (记录 === undefined || 记录.用户id !== 用户id) {
+        return { content: [{ type: 'text', text: `未找到会话：${参数.sessionId}` }], isError: true }
+      }
+      let 结果 = await 记录.会话.提交当前步骤(参数.payload)
+      return 格式化IR推进结果(结果)
     }
 
     return { content: [{ type: 'text', text: `未知的 MCP 工具：${工具名}` }], isError: true }

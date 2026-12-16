@@ -43,18 +43,13 @@ import _src_interface_project_style_ai_config_get_index_ts from './project/style
 import _src_interface_project_style_ai_config_save_index_ts from './project/style/ai-config-save/index'
 import _src_interface_project_style_ai_config_test_index_ts from './project/style/ai-config-test/index'
 import _src_interface_project_style_ai_models_list_index_ts from './project/style/ai-models-list/index'
-import _src_interface_project_style_corpus_import_index_ts from './project/style/corpus-import/index'
-import _src_interface_project_style_example_add_index_ts from './project/style/example-add/index'
-import _src_interface_project_style_example_ai_generate_index_ts from './project/style/example-ai-generate/index'
-import _src_interface_project_style_example_batch_add_index_ts from './project/style/example-batch-add/index'
-import _src_interface_project_style_example_clear_ai_index_ts from './project/style/example-clear-ai/index'
-import _src_interface_project_style_example_delete_index_ts from './project/style/example-delete/index'
-import _src_interface_project_style_example_update_index_ts from './project/style/example-update/index'
 import _src_interface_project_style_role_create_index_ts from './project/style/role-create/index'
 import _src_interface_project_style_role_delete_index_ts from './project/style/role-delete/index'
-import _src_interface_project_style_role_description_generate_index_ts from './project/style/role-description-generate/index'
 import _src_interface_project_style_role_detail_index_ts from './project/style/role-detail/index'
 import _src_interface_project_style_role_list_index_ts from './project/style/role-list/index'
+import _src_interface_project_style_role_prompt_get_index_ts from './project/style/role-prompt-get/index'
+import _src_interface_project_style_role_prompt_save_index_ts from './project/style/role-prompt-save/index'
+import _src_interface_project_style_role_random_describe_index_ts from './project/style/role-random-describe/index'
 import _src_interface_project_style_role_update_index_ts from './project/style/role-update/index'
 import _src_interface_system_get_enable_registration_index_ts from './system/get-enable-registration/index'
 import _src_interface_system_get_interface_type_index_ts from './system/get-interface-type/index'
@@ -111,18 +106,13 @@ export let interfaceApiList: 任意接口[] = [
   _src_interface_project_style_ai_config_save_index_ts,
   _src_interface_project_style_ai_config_test_index_ts,
   _src_interface_project_style_ai_models_list_index_ts,
-  _src_interface_project_style_corpus_import_index_ts,
-  _src_interface_project_style_example_add_index_ts,
-  _src_interface_project_style_example_ai_generate_index_ts,
-  _src_interface_project_style_example_batch_add_index_ts,
-  _src_interface_project_style_example_clear_ai_index_ts,
-  _src_interface_project_style_example_delete_index_ts,
-  _src_interface_project_style_example_update_index_ts,
   _src_interface_project_style_role_create_index_ts,
   _src_interface_project_style_role_delete_index_ts,
-  _src_interface_project_style_role_description_generate_index_ts,
   _src_interface_project_style_role_detail_index_ts,
   _src_interface_project_style_role_list_index_ts,
+  _src_interface_project_style_role_prompt_get_index_ts,
+  _src_interface_project_style_role_prompt_save_index_ts,
+  _src_interface_project_style_role_random_describe_index_ts,
   _src_interface_project_style_role_update_index_ts,
   _src_interface_system_get_enable_registration_index_ts,
   _src_interface_system_get_interface_type_index_ts,

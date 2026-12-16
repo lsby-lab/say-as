@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { kysely插件 } from '../../../../global/plugin'
 import { 检查登录 } from '../../../../interface-logic/check/check-login-jwt'
 import { 获取文风角色详情 } from '../../../../interface-logic/style/style-role-logic'
-import { 文风角色摘要Schema, 示例池条目Schema } from '../../../../model/style/style-corpus'
+import { 文风角色摘要Schema } from '../../../../model/style/style-role-contract'
 
 let 接口路径 = '/api/project/style/role-detail' as const
 let 接口方法 = 'post' as const
@@ -18,7 +18,7 @@ let 接口逻辑实现 = 接口逻辑
       async (参数, 逻辑附加参数) => {
         let 详情 = await 获取文风角色详情(参数.kysely.获得句柄(), 逻辑附加参数.userId, 参数.json.roleId)
         if (详情 === null) return new Left('角色不存在' as const)
-        return new Right({ role: 详情.角色, examples: 详情.示例列表 })
+        return new Right({ role: 详情.角色 })
       },
     ),
   )
@@ -29,7 +29,7 @@ export default new 接口(
   接口逻辑实现,
   new 常用接口返回器(
     z.union([z.literal('未登录'), z.literal('角色不存在')]),
-    z.object({ role: 文风角色摘要Schema, examples: z.array(示例池条目Schema) }).strip(),
+    z.object({ role: 文风角色摘要Schema }).strip(),
   ),
   { 浏览器支持: '纯前端' },
 )

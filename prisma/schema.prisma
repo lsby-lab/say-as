@@ -30,7 +30,8 @@ model user_config {
   user_id String @unique // 所属用户id(唯一)
   user    user   @relation(fields: [user_id], references: [id], onUpdate: Restrict, onDelete: Restrict)
 
-  theme String // 主题颜色: 系统 | 亮色 | 暗色
+  theme       String // 主题颜色: 系统 | 亮色 | 暗色
+  role_prompt String @default("") // 自定义生成角色名称与简介的提示词
 }
 
 // 用户
@@ -57,25 +58,10 @@ model style_role {
   user    user   @relation(fields: [user_id], references: [id], onUpdate: Restrict, onDelete: Restrict)
 
   name         String // 角色名称
-  description  String // 角色说明(必填)
-  lens_summary String @default("") // 最近一次心理学透镜分析摘要
-
-  examples style_example[]
+  description  String // 角色描述(由 AI 根据风格参数生成)
+  style_params String // 风格参数 JSON (可选风格参数配置)
 
   @@unique([user_id, name])
-}
-
-// 文风示例池条目
-model style_example {
-  id         String   @id
-  created_at DateTime @default(now())
-
-  role_id String
-  role    style_role @relation(fields: [role_id], references: [id], onUpdate: Restrict, onDelete: Cascade)
-
-  content     String // 例句或片段内容
-  source_type String // 来源类型: 原始语料 | AI扩写 | 手动添加
-  enabled     Boolean @default(true) // 是否启用
 }
 
 // 用户 AI 模型配置

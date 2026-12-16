@@ -14,14 +14,6 @@ export type ai_provider_config = {
     model_name: string;
     supports_tool_call: Generated<number>;
 };
-export type style_example = {
-    id: string;
-    created_at: Generated<string>;
-    role_id: string;
-    content: string;
-    source_type: string;
-    enabled: Generated<number>;
-};
 export type style_role = {
     id: string;
     created_at: Generated<string>;
@@ -29,7 +21,7 @@ export type style_role = {
     user_id: string;
     name: string;
     description: string;
-    lens_summary: Generated<string>;
+    style_params: string;
 };
 export type system_config = {
     id: Generated<string>;
@@ -52,10 +44,10 @@ export type user_config = {
     created_at: Generated<string>;
     user_id: string;
     theme: string;
+    role_prompt: Generated<string>;
 };
 export type DB = {
     ai_provider_config: ai_provider_config;
-    style_example: style_example;
     style_role: style_role;
     system_config: system_config;
     user: user;

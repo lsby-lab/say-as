@@ -1,14 +1,10 @@
-import { 流式请求 } from '@lsby/ai-call'
+import { 从文本提取结果, 流式请求 } from '@lsby/ai-call'
+import { 可选风格参数Schema, type 可选风格参数配置 } from '@lsby/writing-style-benchmark-ir-pipeline'
 import { Kysely } from 'kysely'
 import OpenAI from 'openai'
-import {
-  AI模型配置,
-  AI模型配置Schema,
-  例句来源类型,
-  例句来源类型Schema,
-  文风角色摘要,
-  示例池条目,
-} from '../../model/style/style-corpus'
+import { z } from 'zod'
+import { 生成随机风格参数, 规范化可选风格参数 } from '../../model/style/runtime/random-style'
+import { AI模型配置, AI模型配置Schema, 文风角色摘要, 默认角色生成提示词 } from '../../model/style/style-role-contract'
 import type { DB } from '../../types/db'
 
 function 生成编号(): string {
@@ -17,6 +13,15 @@ function 生成编号(): string {
 
 function 现在时间(): string {
   return new Date().toISOString()
+}
+
+function 格式化时间(值: string | Date): string {
+  return typeof 值 === 'string' ? 值 : 值.toISOString()
+}
+
+function 解析风格参数JSON(原始: string): 可选风格参数配置 {
+  let parsed: unknown = JSON.parse(原始)
+  return 可选风格参数Schema.parse(parsed)
 }
 
 export async function 读取AI模型配置(数据库: Kysely<DB>, 用户id: string): Promise<AI模型配置 | null> {
@@ -66,6 +71,21 @@ export async function 保存AI模型配置(数据库: Kysely<DB>, 用户id: stri
     .execute()
 }
 
+export async function 读取角色生成提示词(数据库: Kysely<DB>, 用户id: string): Promise<string> {
+  let 行 = await 数据库
+    .selectFrom('user_config')
+    .select(['role_prompt'])
+    .where('user_id', '=', 用户id)
+    .executeTakeFirst()
+  let 自定义 = 行?.role_prompt.trim() ?? ''
+  return 自定义 !== '' ? 自定义 : 默认角色生成提示词
+}
+
+export async function 保存角色生成提示词(数据库: Kysely<DB>, 用户id: string, 提示词: string): Promise<void> {
+  let 规范化 = 提示词.trim() === 默认角色生成提示词.trim() ? '' : 提示词.trim()
+  await 数据库.updateTable('user_config').set({ role_prompt: 规范化 }).where('user_id', '=', 用户id).execute()
+}
+
 export async function 测试AI模型连接(输入: {
   baseUrl: string
   apiKey: string
@@ -100,289 +120,214 @@ export async function 获取AI模型列表(输入: { baseUrl: string; apiKey: st
     let id = 项.id.trim()
     if (id !== '') 集合.add(id)
   }
-  return [...集合].sort((a, b): number => a.localeCompare(b))
+  return [...集合].sort((a, b) => a.localeCompare(b))
 }
 
 export async function 列出文风角色(数据库: Kysely<DB>, 用户id: string): Promise<文风角色摘要[]> {
-  let 角色列表 = await 数据库
+  let 行列表 = await 数据库
     .selectFrom('style_role')
-    .select(['id', 'name', 'description', 'lens_summary', 'updated_at'])
+    .select(['id', 'name', 'description', 'style_params', 'updated_at'])
     .where('user_id', '=', 用户id)
     .orderBy('updated_at', 'desc')
     .execute()
 
-  if (角色列表.length === 0) return []
-
-  let 角色id列表 = 角色列表.map((项): string => 项.id)
-  let 示例列表 = await 数据库
-    .selectFrom('style_example')
-    .select(['role_id', 'source_type', 'enabled'])
-    .where('role_id', 'in', 角色id列表)
-    .execute()
-
-  let 统计映射 = new Map<
-    string,
-    { totalCount: number; enabledCount: number; rawCount: number; aiCount: number; manualCount: number }
-  >()
-  for (let 角色 of 角色列表) {
-    统计映射.set(角色.id, { totalCount: 0, enabledCount: 0, rawCount: 0, aiCount: 0, manualCount: 0 })
-  }
-  for (let 示例 of 示例列表) {
-    let 计数 = 统计映射.get(示例.role_id)
-    if (计数 === undefined) continue
-    计数.totalCount += 1
-    if (示例.enabled !== 0) 计数.enabledCount += 1
-    let 来源 = 例句来源类型Schema.parse(示例.source_type)
-    switch (来源) {
-      case '原始语料':
-        计数.rawCount += 1
-        break
-      case 'AI扩写':
-        计数.aiCount += 1
-        break
-      case '手动添加':
-        计数.manualCount += 1
-        break
-    }
-  }
-
-  return 角色列表.map((角色): 文风角色摘要 => {
-    let 计数 = 统计映射.get(角色.id) ?? { totalCount: 0, enabledCount: 0, rawCount: 0, aiCount: 0, manualCount: 0 }
-    return {
-      id: 角色.id,
-      name: 角色.name,
-      description: 角色.description,
-      lensSummary: 角色.lens_summary,
-      ...计数,
-      updatedAt: 角色.updated_at,
-    }
-  })
+  return 行列表.map((行) => ({
+    id: 行.id,
+    name: 行.name,
+    description: 行.description,
+    styleParams: 解析风格参数JSON(行.style_params),
+    updatedAt: 格式化时间(行.updated_at),
+  }))
 }
 
 export async function 获取文风角色详情(
   数据库: Kysely<DB>,
   用户id: string,
   角色id: string,
-): Promise<{ 角色: 文风角色摘要; 示例列表: 示例池条目[] } | null> {
-  let 角色 = await 数据库
+): Promise<{ 角色: 文风角色摘要 } | null> {
+  let 行 = await 数据库
     .selectFrom('style_role')
-    .select(['id', 'name', 'description', 'lens_summary', 'updated_at'])
+    .select(['id', 'name', 'description', 'style_params', 'updated_at'])
     .where('id', '=', 角色id)
     .where('user_id', '=', 用户id)
     .executeTakeFirst()
-  if (角色 === undefined) return null
 
-  let 示例行列表 = await 数据库
-    .selectFrom('style_example')
-    .select(['id', 'role_id', 'content', 'source_type', 'enabled', 'created_at'])
-    .where('role_id', '=', 角色.id)
-    .orderBy('created_at', 'desc')
-    .execute()
-
-  let 示例列表: 示例池条目[] = 示例行列表.map((行): 示例池条目 => {
-    return {
-      id: 行.id,
-      roleId: 行.role_id,
-      content: 行.content,
-      sourceType: 例句来源类型Schema.parse(行.source_type),
-      enabled: 行.enabled !== 0,
-      createdAt: 行.created_at,
-    }
-  })
-
-  let 计数 = {
-    totalCount: 示例列表.length,
-    enabledCount: 示例列表.filter((项): boolean => 项.enabled).length,
-    rawCount: 示例列表.filter((项): boolean => 项.sourceType === '原始语料').length,
-    aiCount: 示例列表.filter((项): boolean => 项.sourceType === 'AI扩写').length,
-    manualCount: 示例列表.filter((项): boolean => 项.sourceType === '手动添加').length,
-  }
+  if (行 === undefined) return null
 
   return {
     角色: {
-      id: 角色.id,
-      name: 角色.name,
-      description: 角色.description,
-      lensSummary: 角色.lens_summary,
-      ...计数,
-      updatedAt: 角色.updated_at,
+      id: 行.id,
+      name: 行.name,
+      description: 行.description,
+      styleParams: 解析风格参数JSON(行.style_params),
+      updatedAt: 格式化时间(行.updated_at),
     },
-    示例列表,
   }
+}
+
+export async function 按角色名查找文风角色(
+  数据库: Kysely<DB>,
+  用户id: string,
+  角色名: string,
+): Promise<文风角色摘要 | null> {
+  let 目标 = 角色名.trim().toLowerCase()
+  let 全部 = await 列出文风角色(数据库, 用户id)
+  let 精确 = 全部.find((r) => r.name.trim().toLowerCase() === 目标)
+  if (精确 !== undefined) return 精确
+  let 模糊 = 全部.find((r) => r.name.trim().toLowerCase().includes(目标))
+  return 模糊 ?? null
 }
 
 export async function 创建文风角色(
   数据库: Kysely<DB>,
   用户id: string,
-  输入: { name: string; description: string },
+  输入: { name: string; description: string; styleParams: 可选风格参数配置 },
 ): Promise<{ id: string }> {
-  let 模型配置 = await 读取AI模型配置(数据库, 用户id)
-  if (模型配置 === null) throw new Error('请先在「AI 模型配置」中完成模型配置后再创建角色')
-
   let 名称 = 输入.name.trim()
-  let 说明 = 输入.description.trim()
   if (名称 === '') throw new Error('角色名称不能为空')
 
-  let 重名 = await 数据库
+  let 描述 = 输入.description.trim()
+  if (描述 === '') throw new Error('角色描述不能为空')
+
+  let 已有 = await 数据库
     .selectFrom('style_role')
     .select('id')
     .where('user_id', '=', 用户id)
     .where('name', '=', 名称)
     .executeTakeFirst()
-  if (重名 !== undefined) throw new Error(`已存在同名角色「${名称}」`)
+  if (已有 !== undefined) throw new Error(`角色「${名称}」已存在`)
 
+  let 规范化参数 = 规范化可选风格参数(可选风格参数Schema.parse(输入.styleParams))
   let id = 生成编号()
+  let 时间 = 现在时间()
+
   await 数据库
     .insertInto('style_role')
-    .values({ id, user_id: 用户id, name: 名称, description: 说明, lens_summary: '', updated_at: 现在时间() })
+    .values({
+      id,
+      user_id: 用户id,
+      name: 名称,
+      description: 描述,
+      style_params: JSON.stringify(规范化参数),
+      updated_at: 时间,
+    })
     .execute()
+
   return { id }
 }
 
 export async function 更新文风角色(
   数据库: Kysely<DB>,
   用户id: string,
-  输入: { roleId: string; name: string; description: string },
+  输入: {
+    id: string
+    name?: string | undefined
+    description?: string | undefined
+    styleParams?: 可选风格参数配置 | undefined
+  },
 ): Promise<void> {
-  let 名称 = 输入.name.trim()
-  let 说明 = 输入.description.trim()
-  if (名称 === '') throw new Error('角色名称不能为空')
-
   let 已有 = await 数据库
     .selectFrom('style_role')
-    .select('id')
-    .where('id', '=', 输入.roleId)
+    .select(['id', 'name', 'description', 'style_params'])
+    .where('id', '=', 输入.id)
     .where('user_id', '=', 用户id)
     .executeTakeFirst()
-  if (已有 === undefined) throw new Error('角色不存在')
+  if (已有 === undefined) throw new Error('角色不存在或无权操作')
 
-  let 重名 = await 数据库
-    .selectFrom('style_role')
-    .select('id')
-    .where('user_id', '=', 用户id)
-    .where('name', '=', 名称)
-    .where('id', '!=', 输入.roleId)
-    .executeTakeFirst()
-  if (重名 !== undefined) throw new Error(`已存在同名角色「${名称}」`)
+  let 新名称 = 输入.name !== undefined ? 输入.name.trim() : 已有.name
+  if (新名称 === '') throw new Error('角色名称不能为空')
+
+  let 新描述 = 输入.description !== undefined ? 输入.description.trim() : 已有.description
+  if (新描述 === '') throw new Error('角色描述不能为空')
+
+  if (新名称 !== 已有.name) {
+    let 同名 = await 数据库
+      .selectFrom('style_role')
+      .select('id')
+      .where('user_id', '=', 用户id)
+      .where('name', '=', 新名称)
+      .where('id', '!=', 输入.id)
+      .executeTakeFirst()
+    if (同名 !== undefined) throw new Error(`角色「${新名称}」已存在`)
+  }
+
+  let 新参数 =
+    输入.styleParams !== undefined
+      ? 规范化可选风格参数(可选风格参数Schema.parse(输入.styleParams))
+      : 解析风格参数JSON(已有.style_params)
 
   await 数据库
     .updateTable('style_role')
-    .set({ name: 名称, description: 说明, updated_at: 现在时间() })
-    .where('id', '=', 输入.roleId)
+    .set({ name: 新名称, description: 新描述, style_params: JSON.stringify(新参数), updated_at: 现在时间() })
+    .where('id', '=', 输入.id)
+    .where('user_id', '=', 用户id)
     .execute()
 }
 
 export async function 删除文风角色(数据库: Kysely<DB>, 用户id: string, 角色id: string): Promise<void> {
-  await 数据库.deleteFrom('style_example').where('role_id', '=', 角色id).execute()
   await 数据库.deleteFrom('style_role').where('id', '=', 角色id).where('user_id', '=', 用户id).execute()
 }
 
-export async function 添加单条示例(
+let 生成描述输出Schema = z
+  .object({ suggestedName: z.string().trim().min(1), description: z.string().trim().min(1) })
+  .strict()
+
+/**
+ * 使用 @lsby/ai-call 根据随机抽取或当前传入的风格参数，调用用户配置的 AI 生成角色名称与简介描述。
+ */
+export async function 生成随机或AI角色描述(
   数据库: Kysely<DB>,
   用户id: string,
-  输入: { roleId: string; content: string },
-): Promise<{ id: string }> {
-  let 内容 = 输入.content.trim()
-  if (内容 === '') throw new Error('例句内容不能为空')
-
-  let 角色 = await 数据库
-    .selectFrom('style_role')
-    .select('id')
-    .where('id', '=', 输入.roleId)
-    .where('user_id', '=', 用户id)
-    .executeTakeFirst()
-  if (角色 === undefined) throw new Error('角色不存在')
-
-  let id = 生成编号()
-  await 数据库
-    .insertInto('style_example')
-    .values({ id, role_id: 输入.roleId, content: 内容, source_type: '手动添加', enabled: 1 })
-    .execute()
-  await 数据库.updateTable('style_role').set({ updated_at: 现在时间() }).where('id', '=', 输入.roleId).execute()
-  return { id }
-}
-
-export async function 批量添加示例(
-  数据库: Kysely<DB>,
-  用户id: string,
-  输入: { roleId: string; items: { content: string; sourceType: 例句来源类型 }[] },
-): Promise<{ 新增数量: number }> {
-  let 角色 = await 数据库
-    .selectFrom('style_role')
-    .select('id')
-    .where('id', '=', 输入.roleId)
-    .where('user_id', '=', 用户id)
-    .executeTakeFirst()
-  if (角色 === undefined) throw new Error('角色不存在')
-
-  let 已有条目 = await 数据库.selectFrom('style_example').select('content').where('role_id', '=', 输入.roleId).execute()
-  let 已有集合 = new Set(已有条目.map((项): string => 项.content))
-
-  let 新增数量 = 0
-  for (let 项 of 输入.items) {
-    let 内容 = 项.content.trim()
-    if (内容 === '' || 已有集合.has(内容) === true) continue
-    await 数据库
-      .insertInto('style_example')
-      .values({ id: 生成编号(), role_id: 输入.roleId, content: 内容, source_type: 项.sourceType, enabled: 1 })
-      .execute()
-    已有集合.add(内容)
-    新增数量 += 1
+  输入: { randomize: boolean; styleParams?: 可选风格参数配置 | undefined },
+): Promise<{ styleParams: 可选风格参数配置; suggestedName: string; description: string }> {
+  let ai配置 = await 读取AI模型配置(数据库, 用户id)
+  if (ai配置 === null) {
+    throw new Error('请先在「AI 模型配置」中配置并保存模型连接信息')
   }
 
-  if (新增数量 > 0) {
-    await 数据库.updateTable('style_role').set({ updated_at: 现在时间() }).where('id', '=', 输入.roleId).execute()
+  let 目标参数: 可选风格参数配置
+  if (输入.randomize) {
+    let 随机全量 = 生成随机风格参数()
+    目标参数 = {
+      权力差: 随机全量.权力差,
+      社交距离: 随机全量.社交距离,
+      内容: 随机全量.内容,
+      话语: 随机全量.话语,
+      礼貌: 随机全量.礼貌,
+      言语行为: 随机全量.言语行为,
+      评价: 随机全量.评价,
+      裁剪: 随机全量.裁剪,
+      词汇: 随机全量.词汇,
+      韵律: 随机全量.韵律,
+    }
+  } else {
+    目标参数 = 规范化可选风格参数(可选风格参数Schema.parse(输入.styleParams ?? {}))
   }
-  return { 新增数量 }
-}
 
-export async function 更新示例条目(
-  数据库: Kysely<DB>,
-  用户id: string,
-  输入: { exampleId: string; content: string; enabled: boolean },
-): Promise<void> {
-  let 内容 = 输入.content.trim()
-  if (内容 === '') throw new Error('例句内容不能为空')
+  let openai客户端 = new OpenAI({ apiKey: ai配置.apiKey, baseURL: ai配置.baseUrl, dangerouslyAllowBrowser: true })
+  let 基础提示 = await 读取角色生成提示词(数据库, 用户id)
+  let 系统提示 = [
+    基础提示,
+    '严格只输出纯 JSON 对象，格式为：{"suggestedName":"2-6字角色名或外号","description":"30-80字的人格姿态与语言风格描述"}，不要输出多余说明或代码块。',
+  ].join('\n')
+  let 用户提示 = `风格参数：\n${JSON.stringify(目标参数, null, 2)}`
 
-  let 行 = await 数据库
-    .selectFrom('style_example')
-    .innerJoin('style_role', 'style_role.id', 'style_example.role_id')
-    .select(['style_example.id', 'style_role.id as role_id'])
-    .where('style_example.id', '=', 输入.exampleId)
-    .where('style_role.user_id', '=', 用户id)
-    .executeTakeFirst()
-  if (行 === undefined) throw new Error('示例条目不存在')
+  let 请求结果 = await 流式请求({
+    openai客户端,
+    模型名称: ai配置.modelName,
+    消息列表: [
+      { role: 'system', content: 系统提示 },
+      { role: 'user', content: 用户提示 },
+    ],
+  })
 
-  await 数据库
-    .updateTable('style_example')
-    .set({ content: 内容, enabled: 输入.enabled ? 1 : 0 })
-    .where('id', '=', 输入.exampleId)
-    .execute()
-  await 数据库.updateTable('style_role').set({ updated_at: 现在时间() }).where('id', '=', 行.role_id).execute()
-}
+  let 提取 = 从文本提取结果(请求结果.完整文本, 生成描述输出Schema)
+  if (提取 === null) {
+    throw new Error('AI 未返回符合格式的角色名称与简介 JSON')
+  }
+  let 解析后 = 生成描述输出Schema.parse(提取)
 
-export async function 删除示例条目(数据库: Kysely<DB>, 用户id: string, 示例id: string): Promise<void> {
-  let 行 = await 数据库
-    .selectFrom('style_example')
-    .innerJoin('style_role', 'style_role.id', 'style_example.role_id')
-    .select(['style_example.id', 'style_role.id as role_id'])
-    .where('style_example.id', '=', 示例id)
-    .where('style_role.user_id', '=', 用户id)
-    .executeTakeFirst()
-  if (行 === undefined) return
-  await 数据库.deleteFrom('style_example').where('id', '=', 示例id).execute()
-  await 数据库.updateTable('style_role').set({ updated_at: 现在时间() }).where('id', '=', 行.role_id).execute()
-}
+  let 完整参数: 可选风格参数配置 = { ...目标参数, 心理与姿态描述: 解析后.description }
 
-export async function 清空AI扩写示例(数据库: Kysely<DB>, 用户id: string, 角色id: string): Promise<void> {
-  let 角色 = await 数据库
-    .selectFrom('style_role')
-    .select('id')
-    .where('id', '=', 角色id)
-    .where('user_id', '=', 用户id)
-    .executeTakeFirst()
-  if (角色 === undefined) throw new Error('角色不存在')
-
-  await 数据库.deleteFrom('style_example').where('role_id', '=', 角色id).where('source_type', '=', 'AI扩写').execute()
-  await 数据库.updateTable('style_role').set({ updated_at: 现在时间() }).where('id', '=', 角色id).execute()
+  return { styleParams: 完整参数, suggestedName: 解析后.suggestedName, description: 解析后.description }
 }

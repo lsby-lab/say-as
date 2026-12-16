@@ -1,4 +1,4 @@
-export type 常用服务商 = {
+﻿export type 常用服务商 = {
   名称: string
   url: string
   model: string

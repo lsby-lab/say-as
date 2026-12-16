@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { kysely插件 } from '../../../../global/plugin'
 import { 检查登录 } from '../../../../interface-logic/check/check-login-jwt'
 import { 列出文风角色 } from '../../../../interface-logic/style/style-role-logic'
-import { 文风角色摘要Schema } from '../../../../model/style/style-corpus'
+import { 文风角色摘要Schema } from '../../../../model/style/style-role-contract'
 
 let 接口路径 = '/api/project/style/role-list' as const
 let 接口方法 = 'post' as const

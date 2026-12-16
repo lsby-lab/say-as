@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { kysely插件 } from '../../../../global/plugin'
 import { 检查登录 } from '../../../../interface-logic/check/check-login-jwt'
 import { 保存AI模型配置 } from '../../../../interface-logic/style/style-role-logic'
-import { AI模型配置Schema } from '../../../../model/style/style-corpus'
+import { AI模型配置Schema } from '../../../../model/style/style-role-contract'
 
 let 接口路径 = '/api/project/style/ai-config-save' as const
 let 接口方法 = 'post' as const

@@ -2,9 +2,9 @@ import { 组件基类 } from '../../base/base'
 import { 初始化本地AI连接 } from '../../global/manager/style-relay-manager'
 import { 创建元素 } from '../../global/tools/create-element'
 import { 纵向tab组件 } from '../general/tabs/tabs-vertical'
-import { AI模型配置面板组件 } from './style-ai-config-panel'
 import { MCP接入面板组件 } from './style-mcp-panel'
 import { 文风工作台组件 } from './style-workbench'
+import { 系统设置面板组件 } from './system/system-panel'
 
 type 发出事件类型 = {}
 type 监听事件类型 = {}
@@ -27,10 +27,10 @@ export class 首页组件 extends 组件基类<发出事件类型, 监听事件�
     宿主样式.padding = 'var(--间距-4)'
     宿主样式.boxSizing = 'border-box'
 
-    let 标签页 = new 纵向tab组件({ 路由键: 'tab' })
+    let 标签页 = new 纵向tab组件({ 路由键: 'tab', 侧栏宽度: '132px', 侧栏内边距: '14px 10px' })
     标签页.添加标签页({ 标签: '文风工作台', 标识: 'workbench' }, new 文风工作台组件())
-    标签页.添加标签页({ 标签: 'AI 模型配置', 标识: 'ai-config' }, new AI模型配置面板组件())
     标签页.添加标签页({ 标签: 'MCP 接入', 标识: 'mcp-relay' }, new MCP接入面板组件())
+    标签页.添加标签页({ 标签: '系统', 标识: 'system' }, new 系统设置面板组件())
 
     let 工作区卡片 = 创建元素('div', {
       style: {

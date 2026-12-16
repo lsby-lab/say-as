@@ -1,4 +1,4 @@
-import { 组件基类 } from '../../base/base'
+﻿import { 组件基类 } from '../../base/base'
 import { API管理器 } from '../../global/manager/api-manager'
 import { 成功提示, 警告提示, 错误提示 } from '../../global/manager/toast-manager'
 import { 创建元素 } from '../../global/tools/create-element'
@@ -48,7 +48,14 @@ export class AI模型配置面板组件 extends 组件基类<发出事件类型,
 
     let 标题区 = 创建元素('div', {
       style: { display: 'flex', flexDirection: 'column', gap: 'var(--间距-1)' },
-      children: [创建元素('h2', { textContent: 'AI 模型服务配置', style: { margin: '0', fontSize: '18px' } })],
+      children: [
+        创建元素('h2', { textContent: 'AI 模型服务配置', style: { margin: '0', fontSize: '18px' } }),
+        创建元素('p', {
+          textContent:
+            '说明：此处的 AI 仅用于在新建/编辑角色时自动生成名称与简介；通过 MCP 生成文本时使用的是宿主智能体自身的额度，不会消耗此处配置的 AI。',
+          style: { margin: '0', fontSize: '13px', color: 'var(--次要文字颜色)', lineHeight: '1.5' },
+        }),
+      ],
     })
 
     let 服务商栏 = 创建元素('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 'var(--间距-2)' } })

@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { kysely插件 } from '../../../../global/plugin'
 import { 检查登录 } from '../../../../interface-logic/check/check-login-jwt'
 import { 创建文风角色 } from '../../../../interface-logic/style/style-role-logic'
+import { 可选风格参数V3Schema } from '../../../../model/style/style-role-contract'
 
 let 接口路径 = '/api/project/style/role-create' as const
 let 接口方法 = 'post' as const
@@ -14,7 +15,16 @@ let 接口逻辑实现 = 接口逻辑
   .绑定(
     接口逻辑.构造(
       [
-        new JSON参数解析插件(z.object({ name: z.string().trim().min(1), description: z.string().trim() }).strict(), {}),
+        new JSON参数解析插件(
+          z
+            .object({
+              name: z.string().trim().min(1),
+              description: z.string().trim().min(1),
+              styleParams: 可选风格参数V3Schema,
+            })
+            .strict(),
+          {},
+        ),
         kysely插件,
       ],
       async (参数, 逻辑附加参数) => {
