@@ -174,19 +174,19 @@ let 页面样式 = `
 
 let 特性列表: { 图标: 图标名称; 标题: string; 描述: string }[] = [
   {
-    图标: 'file',
-    标题: '语料切分与示例池',
-    描述: '直接粘贴参考文章或对话摘录，自动按句式节奏切分为高质量片段；支持随时启用、停用与微调每一条例句。',
+    图标: 'menu',
+    标题: '语义语用流水线',
+    描述: '先将表达抽离为形式语义意图，再按语用学规则逐层套上关系、态度、裁剪与韵律约束，最后交由 AI 还原成自然文本。',
   },
   {
-    图标: 'check',
-    标题: '心理学透镜与 AI 扩写',
-    描述: '结合心理学文风透镜提取性格特质、表达动机与互动姿态，用 AI 批量扩写风格一致的多场景例句，告别模板化 AI 腔。',
+    图标: 'plus',
+    标题: '一句灵感或盲盒抽卡',
+    描述: '输入一句人设灵感即可生成整套协调配置，也可随机抽卡时由 AI 自动做一致性分析微调，产出各种不同的角色。',
   },
   {
     图标: 'copy',
-    标题: 'MCP 协议无缝注入',
-    描述: '将沉淀好的角色语料库以标准 MCP 服务暴露给任意客户端，随时按角色动态抽样风格提示词，让每个回答都有灵魂。',
+    标题: 'MCP 逆托管流水线',
+    描述: '通过标准 MCP 服务把角色能力接入任意外部智能体，写作过程由智能体自身按多阶段流水线完成。',
   },
 ]
 
@@ -326,12 +326,12 @@ export class 落地页组件 extends 组件基类<发出事件类型, 监听事�
       style: 样式集.Hero,
       className: 'animate-fade-in landing-hero',
       children: [
-        创建元素('h1', { style: 样式集.标题, className: 'hero-title', textContent: '让 AI 用「TA 的口吻」说话' }),
+        创建元素('h1', { style: 样式集.标题, className: 'hero-title', textContent: '让 AI 也有千人千面' }),
         创建元素('p', {
           style: 样式集.描述,
           className: 'hero-desc',
           textContent:
-            '把零散的角色语料整理为可复用的文风示例池，通过心理学文风透镜提炼神韵，并以 MCP 协议实时注入你的 AI 对话。',
+            'AI 腔让人疲惫，是因为千万人共用着同一种默认性格与语调。Say As 用形式语义学和语用学为 AI 定制千人千面。',
         }),
         创建元素('div', {
           style: { display: 'flex', gap: '16px' },
@@ -344,7 +344,7 @@ export class 落地页组件 extends 组件基类<发出事件类型, 监听事�
 
   private 创建行动区(): HTMLElement {
     let 行动按钮 = 创建元素('a', {
-      textContent: '立即开始整理语料',
+      textContent: '进入工作台',
       onclick: (): void => this.跳转到工作台(),
       style: {
         height: '56px',
@@ -381,11 +381,11 @@ export class 落地页组件 extends 组件基类<发出事件类型, 监听事�
       children: [
         创建元素('h2', {
           style: { fontSize: '32px', fontWeight: '800', margin: '0 0 18px 0' },
-          textContent: '为每个角色建立专属的表达灵魂',
+          textContent: '试试实际效果',
         }),
         创建元素('p', {
           style: { fontSize: '17px', color: 'var(--次要文字颜色)', margin: '0 0 40px 0', maxWidth: '600px' },
-          textContent: '从几句代表性的台词或段落开始，让 AI 学会真正贴合人设的语气、节奏与口癖。',
+          textContent: '配置模型后即可生成角色，并接入 MCP 查看多阶段流水线的生成结果。',
         }),
         行动按钮,
       ],
