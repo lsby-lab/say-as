@@ -2,6 +2,7 @@ import { 组件基类 } from '../../base/base'
 import { 初始化本地AI连接 } from '../../global/manager/style-relay-manager'
 import { 创建元素 } from '../../global/tools/create-element'
 import { 纵向tab组件 } from '../general/tabs/tabs-vertical'
+import { 等待登录校验完成 } from '../process/login-check'
 import { MCP接入面板组件 } from './style-mcp-panel'
 import { 文风工作台组件 } from './style-workbench'
 import { 系统设置面板组件 } from './system/system-panel'
@@ -14,7 +15,8 @@ export class 首页组件 extends 组件基类<发出事件类型, 监听事件�
     this.注册组件('lsby-index', this)
   }
 
-  protected override 当加载时(): void {
+  protected override async 当加载时(): Promise<void> {
+    await 等待登录校验完成()
     初始化本地AI连接()
 
     let 宿主样式 = this.获得宿主样式()
