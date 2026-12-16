@@ -2,10 +2,7 @@ name: CI and Publish Websites
 
 on:
   push:
-    branches: [main, master]
     tags: ['v*']
-  pull_request:
-    branches: [main, master]
   workflow_dispatch:
     inputs:
       target:
@@ -18,55 +15,38 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+  group: publish-oss
+  cancel-in-progress: false
 
 env:
   NODE_OPTIONS: --max-old-space-size=1792
 
 jobs:
   ci:
-    if: "!(github.event_name == 'push' && startsWith(github.event.head_commit.message, 'chore: release v'))"
     runs-on: [self-hosted, nas-dx4600]
-    concurrency:
-      group: ${{ (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && 'publish-oss' || format('{0}-{1}', github.workflow, github.ref) }}
-      cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') && github.event_name != 'workflow_dispatch' }}
     outputs:
       pages: ${{ steps.config.outputs.pages }}
     steps:
       - uses: actions/checkout@v4
-      - if: ${{ !startsWith(github.ref, 'refs/tags/v') && github.event_name != 'workflow_dispatch' }}
-        uses: pnpm/action-setup@v4
-        with:
-          version: 9.5.0
-      - if: ${{ !startsWith(github.ref, 'refs/tags/v') && github.event_name != 'workflow_dispatch' }}
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - if: ${{ !startsWith(github.ref, 'refs/tags/v') && github.event_name != 'workflow_dispatch' }}
-        run: pnpm install --frozen-lockfile
-      - if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
-        uses: ./.github/actions/setup-web-publish
+      - uses: ./.github/actions/setup-web-publish
         with:
           config-key: ${{ secrets.PROJECT_CONFIG_KEY_FILE }}
       - name: Run static checks
         run: pnpm run check:all
       - name: Validate release and select platforms
         id: config
-        if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
         env:
           INPUT_TARGET: ${{ inputs.target }}
         run: pnpm exec tsx scripts/public/web-ci.ts
       - name: Build each distinct public path
-        if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
         env:
           INPUT_TARGET: ${{ inputs.target }}
         run: npm run task -- build:web:publish
       - name: Publish OSS website
-        if: ${{ (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && steps.config.outputs.oss == 'true' }}
+        if: steps.config.outputs.oss == 'true'
         run: npm run task -- public:web:oss -- --upload-only --yes
       - name: Save GitHub Pages website
-        if: ${{ (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && steps.config.outputs.pages == 'true' }}
+        if: steps.config.outputs.pages == 'true'
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist/web-publish/github-pages
