@@ -30,7 +30,7 @@ function 格式化时间(值: string | Date): string {
   return typeof 值 === 'string' ? 值 : 值.toISOString()
 }
 
-function 解析风格参数JSON(原始: string): 可选风格参数配置 {
+export function 解析风格参数JSON(原始: string): 可选风格参数配置 {
   let parsed: unknown = JSON.parse(原始)
   return 可选风格参数Schema.parse(parsed)
 }

@@ -81,6 +81,7 @@ export let 可选风格参数V3Schema = z
       })
       .strict()
       .optional(),
+    风格例句: z.array(z.string().trim().min(1)).optional(),
   })
   .strict()
 export type 可选风格参数V3 = z.infer<typeof 可选风格参数V3Schema>
@@ -95,3 +96,8 @@ export let 文风角色摘要Schema = z
   })
   .strict()
 export type 文风角色摘要 = z.infer<typeof 文风角色摘要Schema>
+
+export let 角色例句Schema = z
+  .object({ id: z.string(), roleId: z.string(), content: z.string().trim().min(1), createdAt: z.string() })
+  .strict()
+export type 角色例句 = z.infer<typeof 角色例句Schema>

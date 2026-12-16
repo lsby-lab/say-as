@@ -7,6 +7,7 @@ import {
 import * as z from 'zod-mcp'
 import { 全局资源 } from '../../global/global'
 import { 生成随机风格参数 } from '../../model/style/runtime/random-style'
+import { 随机抽取角色例句 } from './style-example-logic'
 import { 列出文风角色, 创建文风角色, 删除文风角色, 按角色名查找文风角色, 更新文风角色 } from './style-role-logic'
 
 export type 文风MCP工具结果 = { content: { type: 'text'; text: string }[]; isError?: boolean }
@@ -255,7 +256,14 @@ export async function 执行文风MCP工具(
               : `未找到角色「${参数.role_name}」，且当前还没有创建任何角色。`
           return { content: [{ type: 'text', text: 提示 }], isError: true }
         }
-        合并参数 = { 角色名称: 角色.name, 心理与姿态描述: 角色.description, ...角色.styleParams, ...参数.style }
+        let 抽样例句 = await 随机抽取角色例句(数据库, 用户id, 角色.id, 3)
+        合并参数 = {
+          角色名称: 角色.name,
+          心理与姿态描述: 角色.description,
+          ...角色.styleParams,
+          ...(抽样例句.length > 0 ? { 风格例句: 抽样例句 } : {}),
+          ...参数.style,
+        }
       }
 
       let { 会话, 结果 } = await IR写作会话.启动({ 写作任务: 参数.task, 风格: 合并参数 })

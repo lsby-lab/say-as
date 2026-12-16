@@ -11,6 +11,6 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SayAsRelay"] }],
   "ratelimits": [
     { "name": "REGISTRATION_LIMIT", "namespace_id": "71001", "simple": { "limit": 3, "period": 60 } },
-    { "name": "REQUEST_LIMIT", "namespace_id": "71002", "simple": { "limit": 120, "period": 60 } }
-  ]
+    { "name": "REQUEST_LIMIT", "namespace_id": "71002", "simple": { "limit": 120, "period": 60 } },
+  ],
 }

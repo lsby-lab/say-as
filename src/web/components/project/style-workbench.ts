@@ -1,10 +1,11 @@
-import type { 可选风格参数V3, 文风角色摘要 } from '../../../model/style/style-role-contract'
+import type { 可选风格参数V3, 文风角色摘要, 角色例句 } from '../../../model/style/style-role-contract'
 import { 组件基类 } from '../../base/base'
 import { API管理器 } from '../../global/manager/api-manager'
 import { 显示确认对话框 } from '../../global/manager/dialog-manager'
 import { 成功提示, 警告提示, 错误提示 } from '../../global/manager/toast-manager'
 import { 创建元素 } from '../../global/tools/create-element'
 import { 主要按钮, 普通按钮 } from '../general/base/base-button'
+import { 打开添加例句弹窗 } from './style-example-modal'
 import { 打开角色编辑弹窗 } from './style-modals'
 
 type 发出事件类型 = {}
@@ -46,6 +47,7 @@ export class 文风工作台组件 extends 组件基类<发出事件类型, 监�
   private 角色列表: 文风角色摘要[] = []
   private 当前角色id: string | null = null
   private 当前角色: 文风角色摘要 | null = null
+  private 当前例句列表: 角色例句[] = []
 
   private 左侧列表容器: HTMLDivElement | null = null
   private 右侧详情容器: HTMLElement | null = null
@@ -181,12 +183,17 @@ export class 文风工作台组件 extends 组件基类<发出事件类型, 监�
   private async 加载当前角色详情(): Promise<void> {
     if (this.当前角色id === null) {
       this.当前角色 = null
+      this.当前例句列表 = []
       this.渲染右侧区域()
       return
     }
     try {
-      let 结果 = await API管理器.请求postJson并处理错误('/api/project/style/role-detail', { roleId: this.当前角色id })
-      this.当前角色 = 结果.role
+      let [详情结果, 例句结果] = await Promise.all([
+        API管理器.请求postJson并处理错误('/api/project/style/role-detail', { roleId: this.当前角色id }),
+        API管理器.请求postJson并处理错误('/api/project/style/example-list', { roleId: this.当前角色id }),
+      ])
+      this.当前角色 = 详情结果.role
+      this.当前例句列表 = 例句结果.examples
       this.渲染右侧区域()
     } catch (错误) {
       错误提示(`加载角色详情失败：${错误 instanceof Error ? 错误.message : String(错误)}`)
@@ -360,6 +367,99 @@ export class 文风工作台组件 extends 组件基类<发出事件类型, 监�
       ],
     })
 
-    容器.replaceChildren(角色信息卡片)
+    let 例句列表节点 =
+      this.当前例句列表.length > 0
+        ? 创建元素('div', {
+            style: { display: 'flex', flexDirection: 'column', gap: '8px' },
+            children: this.当前例句列表.map((例句) =>
+              创建元素('div', {
+                style: {
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-start',
+                  gap: '12px',
+                  padding: '10px 12px',
+                  borderRadius: 'var(--圆角-中)',
+                  border: '1px solid var(--边框颜色)',
+                  background: 'var(--背景颜色)',
+                },
+                children: [
+                  创建元素('p', {
+                    textContent: 例句.content,
+                    style: {
+                      margin: '0',
+                      fontSize: '13px',
+                      lineHeight: '1.6',
+                      color: 'var(--文字颜色)',
+                      flex: '1',
+                      whiteSpace: 'pre-wrap',
+                      wordBreak: 'break-word',
+                    },
+                  }),
+                  new 普通按钮({
+                    文本: '删除',
+                    尺寸: '紧凑',
+                    点击处理函数: async (): Promise<void> => {
+                      try {
+                        await API管理器.请求postJson并处理错误('/api/project/style/example-delete', {
+                          exampleId: 例句.id,
+                        })
+                        成功提示('已删除例句')
+                        await this.加载当前角色详情()
+                      } catch (错误) {
+                        错误提示(`删除失败：${错误 instanceof Error ? 错误.message : String(错误)}`)
+                      }
+                    },
+                  }),
+                ],
+              }),
+            ),
+          })
+        : 创建元素('div', {
+            textContent: '暂无参考例句。可点击右上角「+ 添加例句」手写或由 AI 生成，写作时将随机抽样带入。',
+            style: { fontSize: '12px', color: 'var(--次要文字颜色)', lineHeight: '1.6' },
+          })
+
+    let 例句卡片 = 创建元素('div', {
+      style: {
+        padding: 'var(--间距-4)',
+        background: 'var(--面板背景颜色)',
+        border: '1px solid var(--边框颜色)',
+        borderRadius: 'var(--圆角-大)',
+        boxShadow: 'var(--浅阴影)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 'var(--间距-3)',
+      },
+      children: [
+        创建元素('div', {
+          style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' },
+          children: [
+            创建元素('div', {
+              style: { display: 'flex', flexDirection: 'column', gap: '2px' },
+              children: [
+                创建元素('h3', { textContent: '参考例句', style: { margin: '0', fontSize: '15px' } }),
+                创建元素('span', {
+                  textContent: '生成文本时会随机抽样几条作为表层语感参考（可选）',
+                  style: { fontSize: '12px', color: 'var(--次要文字颜色)' },
+                }),
+              ],
+            }),
+            new 普通按钮({
+              文本: '+ 添加例句',
+              尺寸: '紧凑',
+              点击处理函数: (): void => {
+                打开添加例句弹窗(角色, async (): Promise<void> => {
+                  await this.加载当前角色详情()
+                })
+              },
+            }),
+          ],
+        }),
+        例句列表节点,
+      ],
+    })
+
+    容器.replaceChildren(角色信息卡片, 例句卡片)
   }
 }

@@ -61,7 +61,21 @@ model style_role {
   description  String // 角色描述(由 AI 根据风格参数生成)
   style_params String // 风格参数 JSON (可选风格参数配置)
 
+  style_examples style_example[]
+
   @@unique([user_id, name])
+}
+
+// 角色例句
+model style_example {
+  id         String   @id
+  created_at DateTime @default(now())
+
+  user_id String
+  role_id String
+  role    style_role @relation(fields: [role_id], references: [id], onUpdate: Restrict, onDelete: Cascade)
+
+  content String // 例句文本
 }
 
 // 用户 AI 模型配置

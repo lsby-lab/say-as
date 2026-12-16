@@ -15,6 +15,10 @@ import _src_interface_project_style_ai_config_get_index from '../../interface/pr
 import _src_interface_project_style_ai_config_save_index from '../../interface/project/style/ai-config-save/index'
 import _src_interface_project_style_ai_config_test_index from '../../interface/project/style/ai-config-test/index'
 import _src_interface_project_style_ai_models_list_index from '../../interface/project/style/ai-models-list/index'
+import _src_interface_project_style_example_add_index from '../../interface/project/style/example-add/index'
+import _src_interface_project_style_example_ai_generate_index from '../../interface/project/style/example-ai-generate/index'
+import _src_interface_project_style_example_delete_index from '../../interface/project/style/example-delete/index'
+import _src_interface_project_style_example_list_index from '../../interface/project/style/example-list/index'
 import _src_interface_project_style_role_create_index from '../../interface/project/style/role-create/index'
 import _src_interface_project_style_role_delete_index from '../../interface/project/style/role-delete/index'
 import _src_interface_project_style_role_detail_index from '../../interface/project/style/role-detail/index'
@@ -47,6 +51,10 @@ export let 本地接口列表 = [
   _src_interface_project_style_ai_config_save_index,
   _src_interface_project_style_ai_config_test_index,
   _src_interface_project_style_ai_models_list_index,
+  _src_interface_project_style_example_add_index,
+  _src_interface_project_style_example_ai_generate_index,
+  _src_interface_project_style_example_delete_index,
+  _src_interface_project_style_example_list_index,
   _src_interface_project_style_role_create_index,
   _src_interface_project_style_role_delete_index,
   _src_interface_project_style_role_detail_index,
