@@ -14,6 +14,13 @@ export type ai_provider_config = {
     model_name: string;
     supports_tool_call: Generated<number>;
 };
+export type ir_writing_session = {
+    id: string;
+    created_at: Generated<string>;
+    updated_at: string;
+    user_id: string;
+    snapshot: string;
+};
 export type style_example = {
     id: string;
     created_at: Generated<string>;
@@ -55,6 +62,7 @@ export type user_config = {
 };
 export type DB = {
     ai_provider_config: ai_provider_config;
+    ir_writing_session: ir_writing_session;
     style_example: style_example;
     style_role: style_role;
     system_config: system_config;

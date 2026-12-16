@@ -4,9 +4,11 @@ import {
   type 会话推进结果,
   type 可选风格参数配置,
 } from '@lsby/writing-style-benchmark-ir-pipeline'
+import { Kysely } from 'kysely'
 import * as z from 'zod-mcp'
 import { 全局资源 } from '../../global/global'
-import { 生成随机风格参数 } from '../../model/style/runtime/random-style'
+import { 合并风格参数, 生成随机风格参数 } from '../../model/style/runtime/random-style'
+import type { DB } from '../../types/db'
 import { 随机抽取角色例句 } from './style-example-logic'
 import { 列出文风角色, 创建文风角色, 删除文风角色, 按角色名查找文风角色, 更新文风角色 } from './style-role-logic'
 
@@ -54,7 +56,62 @@ let 提交IR参数模式 = z
   })
   .strict()
 
-let 活跃会话表 = new Map<string, { 用户id: string; 会话: IR写作会话 }>()
+let 会话过期毫秒 = 2 * 60 * 60 * 1000
+let 活跃会话表 = new Map<string, { 用户id: string; 会话: IR写作会话; 最后活跃时间: number }>()
+
+async function 清理过期会话(数据库: Kysely<DB>): Promise<void> {
+  let 当前毫秒 = Date.now()
+  for (let [会话id, 记录] of 活跃会话表.entries()) {
+    if (当前毫秒 - 记录.最后活跃时间 > 会话过期毫秒) {
+      活跃会话表.delete(会话id)
+    }
+  }
+  let 过期时间 = new Date(当前毫秒 - 会话过期毫秒).toISOString()
+  await 数据库.deleteFrom('ir_writing_session').where('updated_at', '<', 过期时间).execute()
+}
+
+async function 保存会话快照(数据库: Kysely<DB>, 用户id: string, 会话: IR写作会话): Promise<void> {
+  let 现在 = new Date().toISOString()
+  let 快照文本 = JSON.stringify(会话.导出快照())
+  let 已有 = await 数据库.selectFrom('ir_writing_session').select('id').where('id', '=', 会话.会话id).executeTakeFirst()
+  if (已有 === undefined) {
+    await 数据库
+      .insertInto('ir_writing_session')
+      .values({ id: 会话.会话id, user_id: 用户id, snapshot: 快照文本, created_at: 现在, updated_at: 现在 })
+      .execute()
+  } else {
+    await 数据库
+      .updateTable('ir_writing_session')
+      .set({ snapshot: 快照文本, updated_at: 现在 })
+      .where('id', '=', 会话.会话id)
+      .where('user_id', '=', 用户id)
+      .execute()
+  }
+  活跃会话表.set(会话.会话id, { 用户id, 会话, 最后活跃时间: Date.now() })
+}
+
+async function 删除会话记录(数据库: Kysely<DB>, 用户id: string, 会话id: string): Promise<void> {
+  活跃会话表.delete(会话id)
+  await 数据库.deleteFrom('ir_writing_session').where('id', '=', 会话id).where('user_id', '=', 用户id).execute()
+}
+
+async function 加载或恢复会话(数据库: Kysely<DB>, 用户id: string, 会话id: string): Promise<IR写作会话 | null> {
+  let 内存记录 = 活跃会话表.get(会话id)
+  if (内存记录 !== undefined && 内存记录.用户id === 用户id) {
+    内存记录.最后活跃时间 = Date.now()
+    return 内存记录.会话
+  }
+  let 行 = await 数据库
+    .selectFrom('ir_writing_session')
+    .select('snapshot')
+    .where('id', '=', 会话id)
+    .where('user_id', '=', 用户id)
+    .executeTakeFirst()
+  if (行 === undefined) return null
+  let 恢复会话 = await IR写作会话.从快照恢复(JSON.parse(行.snapshot))
+  活跃会话表.set(会话id, { 用户id, 会话: 恢复会话, 最后活跃时间: Date.now() })
+  return 恢复会话
+}
 
 function 转换JSONSchema(模式: z.ZodTypeAny): Record<string, unknown> {
   let 副本: Record<string, unknown> = { ...z.toJSONSchema(模式) }
@@ -242,6 +299,7 @@ export async function 执行文风MCP工具(
     }
 
     if (工具名 === 'ir_start') {
+      await 清理过期会话(数据库)
       let 参数 = 启动IR参数模式.parse(原始参数)
       let 合并参数: 可选风格参数配置 | undefined = 参数.style
 
@@ -257,27 +315,37 @@ export async function 执行文风MCP工具(
           return { content: [{ type: 'text', text: 提示 }], isError: true }
         }
         let 抽样例句 = await 随机抽取角色例句(数据库, 用户id, 角色.id, 3)
-        合并参数 = {
+        let 基础参数: 可选风格参数配置 = {
           角色名称: 角色.name,
           心理与姿态描述: 角色.description,
           ...角色.styleParams,
           ...(抽样例句.length > 0 ? { 风格例句: 抽样例句 } : {}),
-          ...参数.style,
         }
+        合并参数 = 参数.style !== undefined ? 合并风格参数(基础参数, 参数.style) : 基础参数
       }
 
       let { 会话, 结果 } = await IR写作会话.启动({ 写作任务: 参数.task, 风格: 合并参数 })
-      活跃会话表.set(会话.会话id, { 用户id, 会话 })
+      if (结果.状态 === '已完成') {
+        await 删除会话记录(数据库, 用户id, 会话.会话id)
+      } else {
+        await 保存会话快照(数据库, 用户id, 会话)
+      }
       return 格式化IR推进结果(结果)
     }
 
     if (工具名 === 'ir_submit') {
+      await 清理过期会话(数据库)
       let 参数 = 提交IR参数模式.parse(原始参数)
-      let 记录 = 活跃会话表.get(参数.sessionId)
-      if (记录 === undefined || 记录.用户id !== 用户id) {
-        return { content: [{ type: 'text', text: `未找到会话：${参数.sessionId}` }], isError: true }
+      let 会话 = await 加载或恢复会话(数据库, 用户id, 参数.sessionId)
+      if (会话 === null) {
+        return { content: [{ type: 'text', text: `未找到或已过期会话：${参数.sessionId}` }], isError: true }
       }
-      let 结果 = await 记录.会话.提交当前步骤(参数.payload)
+      let 结果 = await 会话.提交当前步骤(参数.payload)
+      if (结果.状态 === '已完成') {
+        await 删除会话记录(数据库, 用户id, 会话.会话id)
+      } else if (结果.状态 === '等待输入') {
+        await 保存会话快照(数据库, 用户id, 会话)
+      }
       return 格式化IR推进结果(结果)
     }
 

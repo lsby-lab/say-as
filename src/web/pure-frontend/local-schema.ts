@@ -45,5 +45,10 @@ export let 浏览器迁移列表: { 名称: string; 校验和: string; SQL: stri
     "名称": "20261216215940_auto",
     "SQL": "-- CreateTable\nCREATE TABLE \"style_example\" (\n    \"id\" TEXT NOT NULL PRIMARY KEY,\n    \"created_at\" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    \"user_id\" TEXT NOT NULL,\n    \"role_id\" TEXT NOT NULL,\n    \"content\" TEXT NOT NULL,\n    CONSTRAINT \"style_example_role_id_fkey\" FOREIGN KEY (\"role_id\") REFERENCES \"style_role\" (\"id\") ON DELETE CASCADE ON UPDATE RESTRICT\n);\n",
     "校验和": "784591d622953326abcac51e114ff532b809a241a2ab938fdf1ff70ea19351b2"
+  },
+  {
+    "名称": "20261216230922_auto",
+    "SQL": "-- CreateTable\nCREATE TABLE \"ir_writing_session\" (\n    \"id\" TEXT NOT NULL PRIMARY KEY,\n    \"created_at\" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    \"updated_at\" DATETIME NOT NULL,\n    \"user_id\" TEXT NOT NULL,\n    \"snapshot\" TEXT NOT NULL\n);\n",
+    "校验和": "7092bb6f29f77e6911d1f2888f4c5e36b088e6bbcf48054ded6f89721086a9f6"
   }
 ]

@@ -78,6 +78,16 @@ model style_example {
   content String // 例句文本
 }
 
+// IR写作会话持久化
+model ir_writing_session {
+  id         String   @id
+  created_at DateTime @default(now())
+  updated_at DateTime
+
+  user_id  String
+  snapshot String // 序列化后的 IR写作会话快照 JSON
+}
+
 // 用户 AI 模型配置
 model ai_provider_config {
   id         String   @id
