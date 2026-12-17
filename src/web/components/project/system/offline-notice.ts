@@ -2,6 +2,8 @@ import { 项目标识 } from '../../../../app/meta-info'
 import { 显示对话框, 显示确认对话框 } from '../../../global/manager/dialog-manager'
 import { 离线管理器 } from '../../../global/manager/offline-manager'
 import { 错误提示 } from '../../../global/manager/toast-manager'
+import { 普通按钮 } from '../../general/base/base-button'
+import { 创建图标 } from '../../general/base/icon'
 
 let 旧版本清理提示存储键 = `${项目标识}-offline-cleanup-prompted-version`
 let 忽略更新版本存储键 = `${项目标识}-offline-dismissed-update-version`
@@ -87,4 +89,25 @@ export async function 检查并提示清理旧版本(): Promise<void> {
   } catch (错误: unknown) {
     错误提示(`检查旧版本提示失败：${错误 instanceof Error ? 错误.message : String(错误)}`)
   }
+}
+
+export function 创建版本升级按钮(): 普通按钮 {
+  let 升级信息: 可用更新信息 | undefined
+  let 升级按钮 = new 普通按钮({
+    图标: 创建图标('arrow-up', 15),
+    自动加载: false,
+    元素样式: { width: 'var(--控件高度)', padding: '0', color: 'var(--次要文字颜色)' },
+    点击处理函数: async (): Promise<void> => {
+      if (升级信息 !== undefined) await 弹出版本升级确认框(升级信息)
+    },
+  })
+  升级按钮.style.display = 'none'
+  void 获取可用更新信息().then((信息): void => {
+    if (信息 === undefined) return
+    升级信息 = 信息
+    升级按钮.title = `发现新版本 ${信息.最新版本}，点击升级`
+    升级按钮.setAttribute('aria-label', `发现新版本 ${信息.最新版本}，点击升级`)
+    升级按钮.style.display = ''
+  })
+  return 升级按钮
 }

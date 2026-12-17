@@ -8,6 +8,8 @@ import { 主要按钮, 普通按钮 } from '../general/base/base-button'
 import { 打开添加例句弹窗 } from './style-example-modal'
 import { 打开角色编辑弹窗, 确认AI配置或继续 } from './style-modals'
 import { 格式化理论参数分组 } from './style-params-display'
+import { 创建使用须知按钮 } from './system/notice-dialog'
+import { 创建版本升级按钮 } from './system/offline-notice'
 
 type 发出事件类型 = {}
 type 监听事件类型 = {}
@@ -76,7 +78,10 @@ export class 文风工作台组件 extends 组件基类<发出事件类型, 监�
             }),
           ],
         }),
-        刷新按钮,
+        创建元素('div', {
+          style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' },
+          children: [创建版本升级按钮(), 创建使用须知按钮(), 刷新按钮],
+        }),
       ],
     })
 
