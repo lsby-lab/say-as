@@ -1,9 +1,10 @@
-import { 从文本提取结果, 流式请求 } from '@lsby/ai-call'
 import { Kysely } from 'kysely'
 import OpenAI from 'openai'
 import { z } from 'zod'
+import * as zMcp from 'zod-mcp'
 import type { 角色例句 } from '../../model/style/style-role-contract'
 import type { DB } from '../../types/db'
+import { 受控结构化AI调用, 格式化校验错误 } from './style-ai-call-helper'
 import { 解析风格参数JSON, 读取AI模型配置 } from './style-role-logic'
 
 function 格式化时间(值: string | Date): string {
@@ -85,6 +86,16 @@ export async function 删除角色例句(数据库: Kysely<DB>, 用户id: string
 
 let 生成例句输出Schema = z.object({ example: z.string().trim().min(1) }).strict()
 
+let 例句生成工具JSONSchema = ((): Record<string, unknown> => {
+  let 副本: Record<string, unknown> = {
+    ...zMcp.toJSONSchema(
+      zMcp.object({ example: zMcp.string().trim().min(1).describe('生成的全新自然语言例句') }).strict(),
+    ),
+  }
+  delete 副本['$schema']
+  return 副本
+})()
+
 /**
  * 根据角色风格参数及随机抽取的已有例句，调用用户配置的 AI 生成一条新的参考例句。
  */
@@ -116,7 +127,7 @@ export async function AI生成角色例句(数据库: Kysely<DB>, 用户id: stri
     '请以给定角色的人格简介与已有参考例句（若有）为主要依据，创作一条全新的自然语言例句（30-120字左右），体现该角色的说话口吻、用词味道与人物神态。',
     '附带的语言学风格参数仅作默认倾向参考，不一定非要全部使用；如果某项参数在当前语境下显得生硬，请优先保证角色性格鲜活自然，灵活取舍。',
     '不要照抄参考例句，不要加引号、人物名前缀或任何解释说明。',
-    '严格只输出纯 JSON 对象：{"example":"生成的例句文本"}',
+    '请调用 submit_result 工具（或在不支持工具时输出纯 JSON 对象）：{"example":"生成的例句文本"}',
   ].join('\n')
 
   let 用户提示段落 = [
@@ -128,19 +139,21 @@ export async function AI生成角色例句(数据库: Kysely<DB>, 用户id: stri
     用户提示段落.push(`已有参考例句（随机抽样）：\n${参考例句.map((句, idx) => `${idx + 1}. ${句}`).join('\n')}`)
   }
 
-  let 请求结果 = await 流式请求({
+  let 解析后 = await 受控结构化AI调用({
     openai客户端,
     模型名称: ai配置.modelName,
-    消息列表: [
-      { role: 'system', content: 系统提示 },
-      { role: 'user', content: 用户提示段落.join('\n\n') },
-    ],
+    是否支持函数调用: ai配置.supportsToolCall,
+    系统提示,
+    用户提示: 用户提示段落.join('\n\n'),
+    参数JSONSchema: 例句生成工具JSONSchema,
+    宽松提取Schema: 生成例句输出Schema,
+    校验函数: (原始对象) => {
+      let 校验 = 生成例句输出Schema.safeParse(原始对象)
+      if (校验.success === false) {
+        return { success: false, error: `例句生成校验失败（${格式化校验错误(校验.error.issues)}）` }
+      }
+      return { success: true, data: 校验.data }
+    },
   })
-
-  let 提取 = 从文本提取结果(请求结果.完整文本, 生成例句输出Schema)
-  if (提取 === null) {
-    throw new Error('AI 未返回符合格式的例句 JSON')
-  }
-  let 解析后 = 生成例句输出Schema.parse(提取)
   return { content: 解析后.example }
 }

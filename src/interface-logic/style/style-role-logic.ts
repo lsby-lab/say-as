@@ -1,7 +1,21 @@
-import { 从文本提取结果, 流式请求 } from '@lsby/ai-call'
+import { 流式请求 } from '@lsby/ai-call'
+import {
+  信息结构理论参数Schema,
+  信息裁剪理论参数Schema,
+  修辞扩展理论参数Schema,
+  内容理论参数Schema,
+  礼貌理论参数Schema,
+  言语行为理论参数Schema,
+  评价理论参数Schema,
+  词汇映射理论参数Schema,
+  话语理论参数Schema,
+  语域理论参数Schema,
+  韵律封装理论参数Schema,
+} from '@lsby/writing-style-benchmark-ir-pipeline'
 import { Kysely } from 'kysely'
 import OpenAI from 'openai'
 import { z } from 'zod'
+import * as zMcp from 'zod-mcp'
 import {
   合并风格参数,
   按句长倾向生成区间,
@@ -18,6 +32,7 @@ import {
   type 可选风格参数V3,
 } from '../../model/style/style-role-contract'
 import type { DB } from '../../types/db'
+import { 受控结构化AI调用, 格式化校验错误 } from './style-ai-call-helper'
 
 function 生成编号(): string {
   return globalThis.crypto.randomUUID()
@@ -293,6 +308,51 @@ let 宽松角色生成输出Schema = z.object({
   styleParams: z.record(z.unknown()),
 })
 
+let 角色生成工具JSONSchema = ((): Record<string, unknown> => {
+  let 副本: Record<string, unknown> = {
+    ...zMcp.toJSONSchema(
+      zMcp
+        .object({
+          suggestedName: zMcp.string().trim().min(1).describe('2-6字现代白话风格标签或外号'),
+          description: zMcp.string().trim().min(1).describe('30-80字大白话性格与说话习惯描述'),
+          styleParams: zMcp
+            .object({
+              语域: 语域理论参数Schema.partial().optional(),
+              内容: 内容理论参数Schema.partial().optional(),
+              话语: 话语理论参数Schema.partial().optional(),
+              礼貌: 礼貌理论参数Schema.partial().optional(),
+              行为: 言语行为理论参数Schema.partial().optional(),
+              评价: 评价理论参数Schema.partial().optional(),
+              裁剪: 信息裁剪理论参数Schema.partial().optional(),
+              扩展: 修辞扩展理论参数Schema.partial().optional(),
+              结构: 信息结构理论参数Schema.partial().optional(),
+              词汇: 词汇映射理论参数Schema.partial().optional(),
+              韵律: 韵律封装理论参数Schema.partial().optional(),
+            })
+            .strict(),
+        })
+        .strict(),
+    ),
+  }
+  delete 副本['$schema']
+  return 副本
+})()
+
+let 描述生成工具JSONSchema = ((): Record<string, unknown> => {
+  let 副本: Record<string, unknown> = {
+    ...zMcp.toJSONSchema(
+      zMcp
+        .object({
+          suggestedName: zMcp.string().trim().min(1).describe('2-6字现代白话风格标签或外号'),
+          description: zMcp.string().trim().min(1).describe('30-80字大白话性格与说话习惯描述'),
+        })
+        .strict(),
+    ),
+  }
+  delete 副本['$schema']
+  return 副本
+})()
+
 function 清理AI生成的风格参数(原始: unknown): Record<string, unknown> {
   if (typeof 原始 !== 'object' || 原始 === null || Array.isArray(原始)) return {}
   let 清理结果: Record<string, unknown> = {}
@@ -398,67 +458,67 @@ export async function 生成随机或AI角色描述(
     let 系统提示 = [
       基础提示,
       参数字典说明,
-      '严格只输出纯 JSON 对象，不要输出多余说明或代码块。格式如下：',
+      '请调用 submit_result 工具（或在不支持工具时输出纯 JSON 对象）提交结果：',
       '{"suggestedName":"2-6字现代白话风格标签或外号","description":"30-80字大白话性格与说话习惯描述","styleParams":{...}}',
     ].join('\n')
 
-    let 请求结果 = await 流式请求({
+    let 结果 = await 受控结构化AI调用({
       openai客户端,
       模型名称: ai配置.modelName,
-      消息列表: [
-        { role: 'system', content: 系统提示 },
-        { role: 'user', content: 用户提示段落.join('\n\n') },
-      ],
+      是否支持函数调用: ai配置.supportsToolCall,
+      系统提示,
+      用户提示: 用户提示段落.join('\n\n'),
+      参数JSONSchema: 角色生成工具JSONSchema,
+      宽松提取Schema: 宽松角色生成输出Schema,
+      校验函数: (原始对象) => {
+        let 外层 = 宽松角色生成输出Schema.safeParse(原始对象)
+        if (外层.success === false) {
+          return { success: false, error: `外层字段校验失败（${格式化校验错误(外层.error.issues)}）` }
+        }
+        let 清理后参数 = 清理AI生成的风格参数(外层.data.styleParams)
+        let 参数校验 = 可选风格参数V3Schema.safeParse(清理后参数)
+        if (参数校验.success === false) {
+          return { success: false, error: `风格参数校验失败（${格式化校验错误(参数校验.error.issues)}）` }
+        }
+        return {
+          success: true,
+          data: {
+            suggestedName: 外层.data.suggestedName,
+            description: 外层.data.description,
+            styleParams: 参数校验.data,
+          },
+        }
+      },
     })
-
-    let 提取 = 从文本提取结果(请求结果.完整文本, 宽松角色生成输出Schema)
-    if (提取 === null) {
-      console.warn('[say-as] AI 角色生成原始输出解析失败:', 请求结果.完整文本)
-      let 预览 = 请求结果.完整文本.replace(/\s+/gu, ' ').slice(0, 160)
-      throw new Error(`AI 未返回符合格式的角色参数、名称与简介 JSON（原始返回：${预览}）`)
-    }
-    let 解析基础 = 宽松角色生成输出Schema.parse(提取)
-    let 清理后参数 = 清理AI生成的风格参数(解析基础.styleParams)
-    let 参数校验 = 可选风格参数V3Schema.safeParse(清理后参数)
-    if (参数校验.success === false) {
-      console.warn('[say-as] AI 角色生成参数校验失败:', {
-        问题列表: 参数校验.error.issues,
-        清理后参数,
-        原始文本: 请求结果.完整文本,
-      })
-      let 详情 = 参数校验.error.issues
-        .slice(0, 3)
-        .map((项) => `${项.path.length > 0 ? 项.path.join('.') : 'styleParams'}: ${项.message}`)
-        .join('；')
-      throw new Error(`AI 生成的风格参数校验失败（${详情}）`)
-    }
-    let 合并前 = 原始随机参数 !== undefined ? 合并风格参数(原始随机参数, 参数校验.data) : 参数校验.data
-    let 最终参数 = 修正生成后参数(合并前, 参数校验.data)
-    return { styleParams: 最终参数, suggestedName: 解析基础.suggestedName, description: 解析基础.description }
+    let 合并前 = 原始随机参数 !== undefined ? 合并风格参数(原始随机参数, 结果.styleParams) : 结果.styleParams
+    let 最终参数 = 修正生成后参数(合并前, 结果.styleParams)
+    return { styleParams: 最终参数, suggestedName: 结果.suggestedName, description: 结果.description }
   }
 
   let 目标参数 = 规范化可选风格参数(可选风格参数V3Schema.parse(输入.styleParams ?? {}))
   let 系统提示 = [
     基础提示,
-    '严格只输出纯 JSON 对象，格式为：{"suggestedName":"2-6字现代白话风格标签或外号","description":"30-80字大白话性格与说话习惯描述"}，不要输出多余说明或代码块。',
+    '请调用 submit_result 工具（或在不支持工具时输出纯 JSON 对象）提交：{"suggestedName":"2-6字现代白话风格标签或外号","description":"30-80字大白话性格与说话习惯描述"}。',
   ].join('\n')
   let 用户提示段落 = [`风格参数：\n${JSON.stringify(目标参数, null, 2)}`]
   if (避重说明 !== '') 用户提示段落.push(避重说明)
 
-  let 请求结果 = await 流式请求({
+  let 解析后 = await 受控结构化AI调用({
     openai客户端,
     模型名称: ai配置.modelName,
-    消息列表: [
-      { role: 'system', content: 系统提示 },
-      { role: 'user', content: 用户提示段落.join('\n\n') },
-    ],
+    是否支持函数调用: ai配置.supportsToolCall,
+    系统提示,
+    用户提示: 用户提示段落.join('\n\n'),
+    参数JSONSchema: 描述生成工具JSONSchema,
+    宽松提取Schema: 生成描述输出Schema,
+    校验函数: (原始对象) => {
+      let 校验 = 生成描述输出Schema.safeParse(原始对象)
+      if (校验.success === false) {
+        return { success: false, error: `角色名称与简介校验失败（${格式化校验错误(校验.error.issues)}）` }
+      }
+      return { success: true, data: 校验.data }
+    },
   })
-
-  let 提取 = 从文本提取结果(请求结果.完整文本, 生成描述输出Schema)
-  if (提取 === null) {
-    throw new Error('AI 未返回符合格式的角色名称与简介 JSON')
-  }
-  let 解析后 = 生成描述输出Schema.parse(提取)
 
   return { styleParams: 目标参数, suggestedName: 解析后.suggestedName, description: 解析后.description }
 }
