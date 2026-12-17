@@ -20,11 +20,15 @@ export type AI模型配置 = z.infer<typeof AI模型配置Schema>
 
 export let 可选风格参数V3Schema = z
   .object({
-    角色名称: z.string().trim().min(1).optional(),
     听话人称呼: z.string().trim().min(1).optional(),
-    心理与姿态描述: z.string().trim().min(1).optional(),
-    权力差: z.number().optional(),
-    社交距离: z.number().optional(),
+    语域: z
+      .object({
+        权力差: z.number().optional(),
+        社交距离: z.number().optional(),
+        语式媒介: z.enum(['即时对话', '短评吐槽', '正式长文', '独白']).optional(),
+      })
+      .strict()
+      .optional(),
     内容: z
       .object({
         事件颗粒度: z.enum(['宏观概括', '均衡叙事', '微观细致']).optional(),
@@ -43,7 +47,7 @@ export let 可选风格参数V3Schema = z
       .object({ 缓冲倾向: z.enum(['直白率真', '适度顾全', '委婉克制']).optional() })
       .strict()
       .optional(),
-    言语行为: z
+    行为: z
       .object({
         语力偏好: z.enum(['陈述为主', '夹叙夹议反问', '情绪外放感叹']).optional(),
         情绪波动幅度: z.enum(['克制平稳', '适中起伏', '强烈鲜明']).optional(),
@@ -63,6 +67,17 @@ export let 可选风格参数V3Schema = z
         省略倾向: z.enum(['尽量保留完整', '适度承前省略', '高度凝练留白']).optional(),
         句法合并倾向: z.enum(['独立成句', '适度合并', '紧凑复合']).optional(),
       })
+      .strict()
+      .optional(),
+    扩展: z
+      .object({
+        扩展强度: z.enum(['克制留白', '均衡展开', '细腻丰沛']).optional(),
+        偏好扩展方向: z.enum(['心理推演为主', '现场感官为主', '逻辑因果为主', '均衡']).optional(),
+      })
+      .strict()
+      .optional(),
+    结构: z
+      .object({ 焦点约束倾向: z.enum(['严格预设许可', '适度对比凸显', '强对比修辞']).optional() })
       .strict()
       .optional(),
     词汇: z

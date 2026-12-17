@@ -1,13 +1,23 @@
 import {
   IR写作会话,
-  可选风格参数Schema,
+  信息结构理论参数Schema,
+  信息裁剪理论参数Schema,
+  修辞扩展理论参数Schema,
+  内容理论参数Schema,
+  礼貌理论参数Schema,
+  言语行为理论参数Schema,
+  评价理论参数Schema,
+  词汇映射理论参数Schema,
+  话语理论参数Schema,
+  语域理论参数Schema,
+  韵律封装理论参数Schema,
   type 会话推进结果,
-  type 可选风格参数配置,
 } from '@lsby/writing-style-benchmark-ir-pipeline'
 import { Kysely } from 'kysely'
 import * as z from 'zod-mcp'
 import { 全局资源 } from '../../global/global'
-import { 合并风格参数, 生成随机风格参数 } from '../../model/style/runtime/random-style'
+import { 合并风格参数, 构建完整IR风格参数, 生成随机风格参数 } from '../../model/style/runtime/random-style'
+import type { 可选风格参数V3 } from '../../model/style/style-role-contract'
 import type { DB } from '../../types/db'
 import { 随机抽取角色例句 } from './style-example-logic'
 import { 列出文风角色, 创建文风角色, 删除文风角色, 按角色名查找文风角色, 更新文风角色 } from './style-role-logic'
@@ -16,13 +26,31 @@ export type 文风MCP工具结果 = { content: { type: 'text'; text: string }[];
 
 export type 文风MCP工具定义 = { name: string; description: string; inputSchema: Record<string, unknown> }
 
+let MCP可选风格参数模式 = z
+  .object({
+    听话人称呼: z.string().trim().min(1).optional().describe('可选：对听话人的称呼'),
+    语域: 语域理论参数Schema.partial().optional(),
+    内容: 内容理论参数Schema.partial().optional(),
+    话语: 话语理论参数Schema.partial().optional(),
+    礼貌: 礼貌理论参数Schema.partial().optional(),
+    行为: 言语行为理论参数Schema.partial().optional(),
+    评价: 评价理论参数Schema.partial().optional(),
+    裁剪: 信息裁剪理论参数Schema.partial().optional(),
+    扩展: 修辞扩展理论参数Schema.partial().optional(),
+    结构: 信息结构理论参数Schema.partial().optional(),
+    词汇: 词汇映射理论参数Schema.partial().optional(),
+    韵律: 韵律封装理论参数Schema.partial().optional(),
+    风格例句: z.array(z.string().trim().min(1)).optional().describe('可选：表层渲染参考例句'),
+  })
+  .strict()
+
 let 无参数模式 = z.object({}).strict()
 
 let 创建角色参数模式 = z
   .object({
     name: z.string().trim().min(1).describe('角色名称'),
     description: z.string().trim().min(1).describe('由你根据风格参数归纳的角色整体心理姿态与文风描述'),
-    style: 可选风格参数Schema.describe('该角色对应的各语言学与语用学风格参数'),
+    style: MCP可选风格参数模式.describe('该角色对应的各语言学与语用学风格参数'),
   })
   .strict()
 
@@ -31,7 +59,7 @@ let 更新角色参数模式 = z
     role_name: z.string().trim().min(1).describe('要修改的现有角色名称，支持模糊匹配'),
     new_name: z.string().trim().min(1).optional().describe('可选：新的角色名称'),
     description: z.string().trim().min(1).optional().describe('可选：更新后的角色描述'),
-    style: 可选风格参数Schema.optional().describe('可选：更新后的风格参数（全量替换 style 字段）'),
+    style: MCP可选风格参数模式.optional().describe('可选：更新后的风格参数（全量替换 style 字段）'),
   })
   .strict()
 
@@ -43,9 +71,9 @@ let 启动IR参数模式 = z
   .object({
     task: z.string().trim().min(1).describe('用户的完整写作任务描述（含题材、要求与字数等）'),
     role_name: z.string().trim().min(1).optional().describe('可选：引用已保存的文风角色名称，支持模糊匹配'),
-    style: 可选风格参数Schema
-      .optional()
-      .describe('可选：直接从用户自然语言中提取的风格参数（可单独使用，也可覆盖 role_name 的部分参数）'),
+    style: MCP可选风格参数模式.optional().describe(
+      '可选：直接从用户自然语言中提取的风格参数（可单独使用，也可覆盖 role_name 的部分参数）',
+    ),
   })
   .strict()
 
@@ -230,19 +258,7 @@ export async function 执行文风MCP工具(
 
     if (工具名 === 'random_style_params') {
       无参数模式.parse(原始参数)
-      let 随机全量 = 生成随机风格参数()
-      let 候选参数: 可选风格参数配置 = {
-        权力差: 随机全量.权力差,
-        社交距离: 随机全量.社交距离,
-        内容: 随机全量.内容,
-        话语: 随机全量.话语,
-        礼貌: 随机全量.礼貌,
-        言语行为: 随机全量.言语行为,
-        评价: 随机全量.评价,
-        裁剪: 随机全量.裁剪,
-        词汇: 随机全量.词汇,
-        韵律: 随机全量.韵律,
-      }
+      let 候选参数 = 生成随机风格参数()
       return {
         content: [
           {
@@ -301,7 +317,10 @@ export async function 执行文风MCP工具(
     if (工具名 === 'ir_start') {
       await 清理过期会话(数据库)
       let 参数 = 启动IR参数模式.parse(原始参数)
-      let 合并参数: 可选风格参数配置 | undefined = 参数.style
+      let 角色名称 = '说话人'
+      let 角色描述 = '自然克制、贴合语境的表达风格'
+      let 合并参数: 可选风格参数V3 | undefined = 参数.style
+      let 风格例句列表: string[] | undefined = 参数.style?.风格例句
 
       if (参数.role_name !== undefined) {
         let 角色 = await 按角色名查找文风角色(数据库, 用户id, 参数.role_name)
@@ -314,17 +333,21 @@ export async function 执行文风MCP工具(
               : `未找到角色「${参数.role_name}」，且当前还没有创建任何角色。`
           return { content: [{ type: 'text', text: 提示 }], isError: true }
         }
+        角色名称 = 角色.name
+        角色描述 = 角色.description
         let 抽样例句 = await 随机抽取角色例句(数据库, 用户id, 角色.id, 3)
-        let 基础参数: 可选风格参数配置 = {
-          角色名称: 角色.name,
-          心理与姿态描述: 角色.description,
-          ...角色.styleParams,
-          ...(抽样例句.length > 0 ? { 风格例句: 抽样例句 } : {}),
-        }
-        合并参数 = 参数.style !== undefined ? 合并风格参数(基础参数, 参数.style) : 基础参数
+        合并参数 = 参数.style !== undefined ? 合并风格参数(角色.styleParams, 参数.style) : 角色.styleParams
+        风格例句列表 = 参数.style?.风格例句 ?? (抽样例句.length > 0 ? 抽样例句 : undefined)
       }
 
-      let { 会话, 结果 } = await IR写作会话.启动({ 写作任务: 参数.task, 风格: 合并参数 })
+      let 完整风格 = 构建完整IR风格参数({ 角色名称, 心理与姿态描述: 角色描述, 参数: 合并参数, 风格例句: 风格例句列表 })
+      let { 会话, 结果 } = await IR写作会话.启动({
+        写作任务: 参数.task,
+        风格: 完整风格,
+        题目: {
+          kind: 完整风格.理论.语域.语式媒介 === '即时对话' || 参数.task.includes('对话') ? 'dialogue' : 'article',
+        },
+      })
       if (结果.状态 === '已完成') {
         await 删除会话记录(数据库, 用户id, 会话.会话id)
       } else {
