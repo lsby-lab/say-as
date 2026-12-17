@@ -287,13 +287,36 @@ let 生成描述输出Schema = z
   .object({ suggestedName: z.string().trim().min(1), description: z.string().trim().min(1) })
   .strict()
 
-let 生成角色与参数输出Schema = z
-  .object({
-    suggestedName: z.string().trim().min(1),
-    description: z.string().trim().min(1),
-    styleParams: 可选风格参数V3Schema,
-  })
-  .strict()
+let 宽松角色生成输出Schema = z.object({
+  suggestedName: z.string().trim().min(1),
+  description: z.string().trim().min(1),
+  styleParams: z.record(z.unknown()),
+})
+
+function 清理AI生成的风格参数(原始: unknown): Record<string, unknown> {
+  if (typeof 原始 !== 'object' || 原始 === null || Array.isArray(原始)) return {}
+  let 清理结果: Record<string, unknown> = {}
+  for (let [理论键, 理论值] of Object.entries(原始)) {
+    if (理论值 === null || 理论值 === undefined || 理论值 === '') continue
+    if (理论键 === '风格例句' && Array.isArray(理论值)) {
+      let 有效例句 = 理论值.filter((项): 项 is string => typeof 项 === 'string' && 项.trim() !== '')
+      if (有效例句.length > 0) 清理结果[理论键] = 有效例句
+      continue
+    }
+    if (typeof 理论值 !== 'object' || Array.isArray(理论值)) continue
+    let 子对象: Record<string, unknown> = {}
+    for (let [字段键, 字段值] of Object.entries(理论值)) {
+      if (字段值 === undefined || 字段值 === '') continue
+      if (字段值 === null) {
+        if (理论键 === '内容' && 字段键 === '闲笔数量区间') 子对象[字段键] = null
+        continue
+      }
+      子对象[字段键] = 字段值
+    }
+    if (Object.keys(子对象).length > 0) 清理结果[理论键] = 子对象
+  }
+  return 清理结果
+}
 
 function 修正生成后参数(目标: 可选风格参数V3, 补丁?: 可选风格参数V3): 可选风格参数V3 {
   let 结果: 可选风格参数V3 = { ...目标 }
@@ -345,7 +368,7 @@ export async function 生成随机或AI角色描述(
   if (灵感文本 !== '' || 输入.randomize) {
     let 参数字典说明 = [
       'styleParams 可选字段与合法枚举值如下（严禁编造字典之外的枚举值）：',
-      '- 重要原则：并不是所有参数都需要填满！如果某些情境参数（如 语域.权力差、语域.社交距离、语域.语式媒介、礼貌.缓冲倾向、行为.情绪波动幅度 等）应该随对话对象或场景动态变化，可以留空或不写，留待实际写作时由调用模型临场决定。',
+      '- 重要原则：并不是所有参数都需要填满！如果某些情境参数（如 语域.权力差、语域.社交距离、语域.语式媒介、礼貌.缓冲倾向、行为.情绪波动幅度 等）应该随对话对象或场景动态变化，请直接省略该字段不要写，留待实际写作时由调用模型临场决定（不要对普通字段填 null，只有 内容.闲笔数量区间 可填 null）。',
       '- 语域.权力差: -1 到 1 之间的小数（负数表示说话人居下/晚辈/卑微，正数表示居上/主导/权威，0 表示平等）',
       '- 语域.社交距离: 0 到 1 之间的小数（0 表示极亲密，1 表示极疏远）',
       '- 内容.转写去修辞: 布尔值 true 或 false',
@@ -388,14 +411,30 @@ export async function 生成随机或AI角色描述(
       ],
     })
 
-    let 提取 = 从文本提取结果(请求结果.完整文本, 生成角色与参数输出Schema)
+    let 提取 = 从文本提取结果(请求结果.完整文本, 宽松角色生成输出Schema)
     if (提取 === null) {
-      throw new Error('AI 未返回符合格式的角色参数、名称与简介 JSON')
+      console.warn('[say-as] AI 角色生成原始输出解析失败:', 请求结果.完整文本)
+      let 预览 = 请求结果.完整文本.replace(/\s+/gu, ' ').slice(0, 160)
+      throw new Error(`AI 未返回符合格式的角色参数、名称与简介 JSON（原始返回：${预览}）`)
     }
-    let 解析后 = 生成角色与参数输出Schema.parse(提取)
-    let 合并前 = 原始随机参数 !== undefined ? 合并风格参数(原始随机参数, 解析后.styleParams) : 解析后.styleParams
-    let 最终参数 = 修正生成后参数(合并前, 解析后.styleParams)
-    return { styleParams: 最终参数, suggestedName: 解析后.suggestedName, description: 解析后.description }
+    let 解析基础 = 宽松角色生成输出Schema.parse(提取)
+    let 清理后参数 = 清理AI生成的风格参数(解析基础.styleParams)
+    let 参数校验 = 可选风格参数V3Schema.safeParse(清理后参数)
+    if (参数校验.success === false) {
+      console.warn('[say-as] AI 角色生成参数校验失败:', {
+        问题列表: 参数校验.error.issues,
+        清理后参数,
+        原始文本: 请求结果.完整文本,
+      })
+      let 详情 = 参数校验.error.issues
+        .slice(0, 3)
+        .map((项) => `${项.path.length > 0 ? 项.path.join('.') : 'styleParams'}: ${项.message}`)
+        .join('；')
+      throw new Error(`AI 生成的风格参数校验失败（${详情}）`)
+    }
+    let 合并前 = 原始随机参数 !== undefined ? 合并风格参数(原始随机参数, 参数校验.data) : 参数校验.data
+    let 最终参数 = 修正生成后参数(合并前, 参数校验.data)
+    return { styleParams: 最终参数, suggestedName: 解析基础.suggestedName, description: 解析基础.description }
   }
 
   let 目标参数 = 规范化可选风格参数(可选风格参数V3Schema.parse(输入.styleParams ?? {}))
