@@ -6,7 +6,71 @@ import { 创建元素 } from '../../global/tools/create-element'
 import { 主要按钮, 普通按钮 } from '../general/base/base-button'
 import { 普通输入框 } from '../general/form/form-input'
 import { 自动伸缩文本框 } from '../general/form/form-textarea'
-import { 两列网格, 创建风格参数表单, 包裹字段 } from './style-params-form'
+import { 创建风格参数表单, 包裹字段 } from './style-params-form'
+
+export async function 确认AI配置或继续(操作名称: string, 好处说明: string): Promise<boolean> {
+  let 配置结果: { config: unknown }
+  try {
+    配置结果 = await API管理器.请求postJson并处理错误('/api/project/style/ai-config-get', {})
+  } catch {
+    return false
+  }
+  if (配置结果.config !== null) return true
+
+  return await new Promise<boolean>((resolve) => {
+    let 已结束 = false
+    let 弹窗句柄: { 关闭: () => Promise<void> } | null = null
+    let 完成 = async (结果: boolean): Promise<void> => {
+      if (已结束 === true) return
+      已结束 = true
+      await 弹窗句柄?.关闭()
+      resolve(结果)
+    }
+
+    let 内容 = 创建元素('div', {
+      style: { display: 'flex', flexDirection: 'column', gap: '14px', padding: '2px 4px' },
+      children: [
+        创建元素('p', {
+          textContent: `当前尚未配置 AI 模型服务。${好处说明}你也可以跳过配置，直接进入手动${操作名称}。`,
+          style: { margin: '0', fontSize: '14px', lineHeight: '1.65', color: 'var(--文字颜色)' },
+        }),
+        创建元素('div', {
+          style: { display: 'flex', justifyContent: 'flex-end', gap: '8px', flexWrap: 'wrap', marginTop: '4px' },
+          children: [
+            new 普通按钮({ 文本: '取消', 自动加载: false, 点击处理函数: async (): Promise<void> => await 完成(false) }),
+            new 普通按钮({
+              文本: '仍然进入',
+              自动加载: false,
+              点击处理函数: async (): Promise<void> => await 完成(true),
+            }),
+            new 主要按钮({
+              文本: '去配置 AI',
+              自动加载: false,
+              点击处理函数: async (): Promise<void> => {
+                await 完成(false)
+                window.location.assign('./main.html?tab=system&subtab=ai-config')
+              },
+            }),
+          ],
+        }),
+      ],
+    })
+
+    弹窗句柄 = 显示模态框(
+      {
+        标题: `${操作名称}前提示`,
+        宽度: 'min(480px, 92vw)',
+        关闭回调: (): void => {
+          if (已结束 === false) {
+            已结束 = true
+            resolve(false)
+          }
+        },
+      },
+      内容,
+    )
+  })
+}
 
 export function 打开角色编辑弹窗(现有角色: 文风角色摘要 | null, 完成回调: (roleId?: string) => Promise<void>): void {
   let 初始参数 = 现有角色?.styleParams ?? {}
@@ -24,7 +88,7 @@ export function 打开角色编辑弹窗(现有角色: 文风角色摘要 | null
     宿主样式: { width: '100%' },
   })
 
-  let { 听话人输入, 分组节点列表, 收集参数, 回填参数 } = 创建风格参数表单(初始参数)
+  let { 分组节点列表, 收集参数, 回填参数 } = 创建风格参数表单(初始参数)
 
   let 灵感输入 = new 普通输入框({
     占位符: '输入一句话灵感（如：毒舌小学生、暴躁吐槽程序员），留空则随机抽卡',
@@ -126,7 +190,7 @@ export function 打开角色编辑弹窗(现有角色: 文风角色摘要 | null
     style: { border: '1px solid var(--边框颜色)', borderRadius: 'var(--圆角-中)', padding: '8px 12px' },
     children: [
       创建元素('summary', {
-        textContent: '高级参数（自动生成后可展开微调）',
+        textContent: '高级参数',
         style: {
           cursor: 'pointer',
           fontSize: '13px',
@@ -145,12 +209,7 @@ export function 打开角色编辑弹窗(现有角色: 文风角色摘要 | null
     ],
   })
 
-  内容.append(
-    顶部操作栏,
-    两列网格([包裹字段('角色名称', 名称输入), 包裹字段('听话人称呼（选填）', 听话人输入)]),
-    包裹字段('角色简介（可手改）', 简介输入),
-    高级参数折叠区,
-  )
+  内容.append(顶部操作栏, 包裹字段('角色名称', 名称输入), 包裹字段('角色简介（可手改）', 简介输入), 高级参数折叠区)
 
   let 尾部 = 创建元素('div', {
     style: { display: 'flex', justifyContent: 'flex-end', gap: 'var(--间距-2)', marginTop: 'var(--间距-2)' },

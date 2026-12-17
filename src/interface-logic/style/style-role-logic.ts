@@ -31,37 +31,8 @@ function 格式化时间(值: string | Date): string {
   return typeof 值 === 'string' ? 值 : 值.toISOString()
 }
 
-let 未知对象Schema = z.record(z.unknown())
-
 export function 解析风格参数JSON(原始: string): 可选风格参数V3 {
-  let parsed: unknown = JSON.parse(原始)
-  let 原始映射 = 未知对象Schema.parse(parsed)
-  let 副本: Record<string, unknown> = { ...原始映射 }
-  delete 副本['角色名称']
-  delete 副本['心理与姿态描述']
-
-  let 旧权力差 = typeof 副本['权力差'] === 'number' ? 副本['权力差'] : undefined
-  let 旧社交距离 = typeof 副本['社交距离'] === 'number' ? 副本['社交距离'] : undefined
-  delete 副本['权力差']
-  delete 副本['社交距离']
-
-  if (旧权力差 !== undefined || 旧社交距离 !== undefined) {
-    let 已有语域 = typeof 副本['语域'] === 'object' && 副本['语域'] !== null ? 副本['语域'] : {}
-    副本['语域'] = {
-      ...(旧权力差 !== undefined ? { 权力差: 旧权力差 } : {}),
-      ...(旧社交距离 !== undefined ? { 社交距离: 旧社交距离 } : {}),
-      ...已有语域,
-    }
-  }
-
-  if (副本['言语行为'] !== undefined) {
-    if (副本['行为'] === undefined) {
-      副本['行为'] = 副本['言语行为']
-    }
-    delete 副本['言语行为']
-  }
-
-  return 可选风格参数V3Schema.parse(副本)
+  return 可选风格参数V3Schema.parse(JSON.parse(原始))
 }
 
 export async function 读取AI模型配置(数据库: Kysely<DB>, 用户id: string): Promise<AI模型配置 | null> {
@@ -134,11 +105,15 @@ export async function 测试AI模型连接(输入: {
   let 地址 = 输入.baseUrl.trim()
   let 密钥 = 输入.apiKey.trim()
   let 模型 = 输入.modelName.trim()
-  if (地址 === '' || 密钥 === '' || 模型 === '') {
-    return { 成功: false, 消息: '请先填写接口地址、API Key 和模型名称' }
+  if (地址 === '' || 模型 === '') {
+    return { 成功: false, 消息: '请先填写接口地址和模型名称' }
   }
   try {
-    let openai客户端 = new OpenAI({ apiKey: 密钥, baseURL: 地址, dangerouslyAllowBrowser: true })
+    let openai客户端 = new OpenAI({
+      apiKey: 密钥 === '' ? 'unused' : 密钥,
+      baseURL: 地址,
+      dangerouslyAllowBrowser: true,
+    })
     await 流式请求({ openai客户端, 模型名称: 模型, 最大输出token: 1, 消息列表: [{ role: 'user', content: 'ping' }] })
     return { 成功: true, 消息: '连接正常' }
   } catch (错误) {
@@ -150,7 +125,7 @@ export async function 获取AI模型列表(输入: { baseUrl: string; apiKey: st
   let 地址 = 输入.baseUrl.trim()
   let 密钥 = 输入.apiKey.trim()
   let openai客户端 = new OpenAI({
-    apiKey: 密钥,
+    apiKey: 密钥 === '' ? 'unused' : 密钥,
     ...(地址 !== '' ? { baseURL: 地址 } : {}),
     dangerouslyAllowBrowser: true,
   })
@@ -309,18 +284,13 @@ export async function 删除文风角色(数据库: Kysely<DB>, 用户id: string
 }
 
 let 生成描述输出Schema = z
-  .object({
-    suggestedName: z.string().trim().min(1),
-    description: z.string().trim().min(1),
-    listenerTitle: z.string().trim().optional(),
-  })
+  .object({ suggestedName: z.string().trim().min(1), description: z.string().trim().min(1) })
   .strict()
 
 let 生成角色与参数输出Schema = z
   .object({
     suggestedName: z.string().trim().min(1),
     description: z.string().trim().min(1),
-    listenerTitle: z.string().trim().optional(),
     styleParams: 可选风格参数V3Schema,
   })
   .strict()
@@ -364,17 +334,26 @@ export async function 生成随机或AI角色描述(
   let 已有角色名列表 = 已有角色行.map((行) => 行.name)
   let 避重说明 = 已有角色名列表.length > 0 ? `已有角色名称（请勿重复或雷同）：${已有角色名列表.join('、')}` : ''
 
-  let openai客户端 = new OpenAI({ apiKey: ai配置.apiKey, baseURL: ai配置.baseUrl, dangerouslyAllowBrowser: true })
+  let openai客户端 = new OpenAI({
+    apiKey: ai配置.apiKey === '' ? 'unused' : ai配置.apiKey,
+    baseURL: ai配置.baseUrl,
+    dangerouslyAllowBrowser: true,
+  })
   let 基础提示 = await 读取角色生成提示词(数据库, 用户id)
   let 灵感文本 = 输入.inspiration?.trim() ?? ''
 
   if (灵感文本 !== '' || 输入.randomize) {
     let 参数字典说明 = [
       'styleParams 可选字段与合法枚举值如下（严禁编造字典之外的枚举值）：',
+      '- 重要原则：并不是所有参数都需要填满！如果某些情境参数（如 语域.权力差、语域.社交距离、语域.语式媒介、礼貌.缓冲倾向、行为.情绪波动幅度 等）应该随对话对象或场景动态变化，可以留空或不写，留待实际写作时由调用模型临场决定。',
       '- 语域.权力差: -1 到 1 之间的小数（负数表示说话人居下/晚辈/卑微，正数表示居上/主导/权威，0 表示平等）',
       '- 语域.社交距离: 0 到 1 之间的小数（0 表示极亲密，1 表示极疏远）',
-      '- 内容.允许现场闲笔: 布尔值 true 或 false',
-      `- 其他嵌套枚举字典：${JSON.stringify(风格参数选项字典)}`,
+      '- 内容.转写去修辞: 布尔值 true 或 false',
+      '- 内容.闲笔数量区间: [最小整数, 最大正整数] 或 null（null 表示关闭现场闲笔）',
+      '- 礼貌.面子威胁度权重: {"低": 0~1小数, "中": 0~1小数, "高": 0~1小数}',
+      '- 扩展.最大卫星数: 0~5 的整数',
+      '- 韵律.典型句长区间: [最小正整数, 最大正整数]',
+      `- 其他嵌套枚举字典（其中 允许行为列表 / 允许卫星类型 为非空数组）：${JSON.stringify(风格参数选项字典)}`,
     ].join('\n')
 
     let 原始随机参数: 可选风格参数V3 | undefined
@@ -382,13 +361,13 @@ export async function 生成随机或AI角色描述(
     if (灵感文本 !== '') {
       用户提示段落.push(`用户灵感描述：「${灵感文本}」`)
       用户提示段落.push(
-        '请根据该灵感构思一套完整、自洽的 styleParams，以及现代白话的风格标签名、听话人称呼（如不需要可省略）和白话简介。',
+        '请根据该灵感构思一套自洽的 styleParams（随具体对话对象变化的字段可以留空不写，不必全部填满），以及现代白话的风格标签名和白话简介。',
       )
     } else {
       原始随机参数 = 生成随机风格参数()
       用户提示段落.push(`原始随机风格参数：\n${JSON.stringify(原始随机参数, null, 2)}`)
       用户提示段落.push(
-        '请先对这组随机参数做一致性分析：如果发现明显自相矛盾或难以成立的组合（例如极度情绪外放配极度克制平稳、极亲密配高度疏离试探等），请在 styleParams 中微调冲突的个别字段（尽量保留原本的反差趣味）；如果整体能自洽成立，也可直接沿用。然后基于最终协调后的参数生成现代白话的风格标签名、听话人称呼（如不需要可省略）和白话简介。',
+        '请先对这组随机参数做一致性分析：如果发现明显自相矛盾或难以成立的组合，请在 styleParams 中微调冲突字段（尽量保留原本的反差趣味）；如果认为某些关系/情境维度更适合在具体对话时动态决定，也可以保留或省略。然后基于最终参数生成现代白话的风格标签名和白话简介。',
       )
     }
     if (避重说明 !== '') 用户提示段落.push(避重说明)
@@ -397,7 +376,7 @@ export async function 生成随机或AI角色描述(
       基础提示,
       参数字典说明,
       '严格只输出纯 JSON 对象，不要输出多余说明或代码块。格式如下：',
-      '{"suggestedName":"2-6字现代白话风格标签或外号","listenerTitle":"可选的听话人称呼，不需要可省略","description":"30-80字大白话性格与说话习惯描述","styleParams":{...}}',
+      '{"suggestedName":"2-6字现代白话风格标签或外号","description":"30-80字大白话性格与说话习惯描述","styleParams":{...}}',
     ].join('\n')
 
     let 请求结果 = await 流式请求({
@@ -416,16 +395,13 @@ export async function 生成随机或AI角色描述(
     let 解析后 = 生成角色与参数输出Schema.parse(提取)
     let 合并前 = 原始随机参数 !== undefined ? 合并风格参数(原始随机参数, 解析后.styleParams) : 解析后.styleParams
     let 最终参数 = 修正生成后参数(合并前, 解析后.styleParams)
-    if (解析后.listenerTitle !== undefined && 解析后.listenerTitle !== '') {
-      最终参数.听话人称呼 = 解析后.listenerTitle
-    }
     return { styleParams: 最终参数, suggestedName: 解析后.suggestedName, description: 解析后.description }
   }
 
   let 目标参数 = 规范化可选风格参数(可选风格参数V3Schema.parse(输入.styleParams ?? {}))
   let 系统提示 = [
     基础提示,
-    '严格只输出纯 JSON 对象，格式为：{"suggestedName":"2-6字现代白话风格标签或外号","listenerTitle":"可选的听话人称呼，不需要可省略","description":"30-80字大白话性格与说话习惯描述"}，不要输出多余说明或代码块。',
+    '严格只输出纯 JSON 对象，格式为：{"suggestedName":"2-6字现代白话风格标签或外号","description":"30-80字大白话性格与说话习惯描述"}，不要输出多余说明或代码块。',
   ].join('\n')
   let 用户提示段落 = [`风格参数：\n${JSON.stringify(目标参数, null, 2)}`]
   if (避重说明 !== '') 用户提示段落.push(避重说明)
@@ -445,12 +421,5 @@ export async function 生成随机或AI角色描述(
   }
   let 解析后 = 生成描述输出Schema.parse(提取)
 
-  let 完整参数: 可选风格参数V3 = {
-    ...目标参数,
-    ...(解析后.listenerTitle !== undefined && 解析后.listenerTitle !== '' && 目标参数.听话人称呼 === undefined
-      ? { 听话人称呼: 解析后.listenerTitle }
-      : {}),
-  }
-
-  return { styleParams: 完整参数, suggestedName: 解析后.suggestedName, description: 解析后.description }
+  return { styleParams: 目标参数, suggestedName: 解析后.suggestedName, description: 解析后.description }
 }

@@ -5,6 +5,7 @@ import { 纵向tab组件 } from '../general/tabs/tabs-vertical'
 import { 等待登录校验完成 } from '../process/login-check'
 import { MCP接入面板组件 } from './style-mcp-panel'
 import { 文风工作台组件 } from './style-workbench'
+import { 检查并提示清理旧版本, 检查并首次弹窗提示更新 } from './system/offline-notice'
 import { 系统设置面板组件 } from './system/system-panel'
 
 type 发出事件类型 = {}
@@ -50,5 +51,8 @@ export class 首页组件 extends 组件基类<发出事件类型, 监听事件�
     })
 
     this.shadow.replaceChildren(工作区卡片)
+    void 检查并提示清理旧版本().then(async (): Promise<void> => {
+      await 检查并首次弹窗提示更新()
+    })
   }
 }

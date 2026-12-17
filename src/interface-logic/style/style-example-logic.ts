@@ -106,10 +106,15 @@ export async function AI生成角色例句(数据库: Kysely<DB>, 用户id: stri
   let 参考例句 = await 随机抽取角色例句(数据库, 用户id, 角色id, 3)
   let 解析参数 = 解析风格参数JSON(角色.style_params)
 
-  let openai客户端 = new OpenAI({ apiKey: ai配置.apiKey, baseURL: ai配置.baseUrl, dangerouslyAllowBrowser: true })
+  let openai客户端 = new OpenAI({
+    apiKey: ai配置.apiKey === '' ? 'unused' : ai配置.apiKey,
+    baseURL: ai配置.baseUrl,
+    dangerouslyAllowBrowser: true,
+  })
   let 系统提示 = [
     '你是一名擅长角色扮演与文风示范的写作助手。',
-    '请严格贴合给定角色的人格简介、语言学风格参数以及参考例句（若有），创作一条全新的自然语言例句（30-120字左右），直接体现该角色的说话口吻、句式节奏与态度。',
+    '请以给定角色的人格简介与已有参考例句（若有）为主要依据，创作一条全新的自然语言例句（30-120字左右），体现该角色的说话口吻、用词味道与人物神态。',
+    '附带的语言学风格参数仅作默认倾向参考，不一定非要全部使用；如果某项参数在当前语境下显得生硬，请优先保证角色性格鲜活自然，灵活取舍。',
     '不要照抄参考例句，不要加引号、人物名前缀或任何解释说明。',
     '严格只输出纯 JSON 对象：{"example":"生成的例句文本"}',
   ].join('\n')
@@ -117,7 +122,7 @@ export async function AI生成角色例句(数据库: Kysely<DB>, 用户id: stri
   let 用户提示段落 = [
     `角色名称：${角色.name}`,
     `角色简介：${角色.description}`,
-    `风格参数：\n${JSON.stringify(解析参数, null, 2)}`,
+    `风格参数（仅作默认倾向参考）：\n${JSON.stringify(解析参数, null, 2)}`,
   ]
   if (参考例句.length > 0) {
     用户提示段落.push(`已有参考例句（随机抽样）：\n${参考例句.map((句, idx) => `${idx + 1}. ${句}`).join('\n')}`)

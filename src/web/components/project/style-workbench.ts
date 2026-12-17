@@ -1,4 +1,4 @@
-import type { 可选风格参数V3, 文风角色摘要, 角色例句 } from '../../../model/style/style-role-contract'
+import type { 文风角色摘要, 角色例句 } from '../../../model/style/style-role-contract'
 import { 组件基类 } from '../../base/base'
 import { API管理器 } from '../../global/manager/api-manager'
 import { 显示确认对话框 } from '../../global/manager/dialog-manager'
@@ -6,42 +6,11 @@ import { 成功提示, 错误提示 } from '../../global/manager/toast-manager'
 import { 创建元素 } from '../../global/tools/create-element'
 import { 主要按钮, 普通按钮 } from '../general/base/base-button'
 import { 打开添加例句弹窗 } from './style-example-modal'
-import { 打开角色编辑弹窗 } from './style-modals'
+import { 打开角色编辑弹窗, 确认AI配置或继续 } from './style-modals'
+import { 格式化理论参数分组 } from './style-params-display'
 
 type 发出事件类型 = {}
 type 监听事件类型 = {}
-
-function 格式化参数标签(参数: 可选风格参数V3): string[] {
-  let 标签列表: string[] = []
-  if (参数.听话人称呼 !== undefined) 标签列表.push(`听话人：${参数.听话人称呼}`)
-  if (参数.语域?.权力差 !== undefined) 标签列表.push(`权力差：${参数.语域.权力差}`)
-  if (参数.语域?.社交距离 !== undefined) 标签列表.push(`社交距离：${参数.语域.社交距离}`)
-  if (参数.语域?.语式媒介 !== undefined) 标签列表.push(`媒介：${参数.语域.语式媒介}`)
-  if (参数.内容?.事件颗粒度 !== undefined) 标签列表.push(`颗粒度：${参数.内容.事件颗粒度}`)
-  if (参数.内容?.允许现场闲笔 !== undefined) 标签列表.push(`现场闲笔：${参数.内容.允许现场闲笔 ? '允许' : '禁用'}`)
-  if (参数.话语?.叙事推进偏好 !== undefined) 标签列表.push(`叙事：${参数.话语.叙事推进偏好}`)
-  if (参数.话语?.段落合并倾向 !== undefined) 标签列表.push(`分段：${参数.话语.段落合并倾向}`)
-  if (参数.礼貌?.缓冲倾向 !== undefined) 标签列表.push(`礼貌：${参数.礼貌.缓冲倾向}`)
-  if (参数.行为?.语力偏好 !== undefined) 标签列表.push(`语力：${参数.行为.语力偏好}`)
-  if (参数.行为?.情绪波动幅度 !== undefined) 标签列表.push(`情绪波动：${参数.行为.情绪波动幅度}`)
-  if (参数.评价?.默认介入倾向 !== undefined) 标签列表.push(`介入：${参数.评价.默认介入倾向}`)
-  if (参数.评价?.修饰克制度 !== undefined) 标签列表.push(`修饰：${参数.评价.修饰克制度}`)
-  if (参数.评价?.评价密度 !== undefined) 标签列表.push(`评价密度：${参数.评价.评价密度}`)
-  if (参数.裁剪?.省略倾向 !== undefined) 标签列表.push(`省略：${参数.裁剪.省略倾向}`)
-  if (参数.裁剪?.句法合并倾向 !== undefined) 标签列表.push(`合并：${参数.裁剪.句法合并倾向}`)
-  if (参数.扩展?.扩展强度 !== undefined) 标签列表.push(`扩展：${参数.扩展.扩展强度}`)
-  if (参数.扩展?.偏好扩展方向 !== undefined) 标签列表.push(`扩展方向：${参数.扩展.偏好扩展方向}`)
-  if (参数.结构?.焦点约束倾向 !== undefined) 标签列表.push(`焦点：${参数.结构.焦点约束倾向}`)
-  if (参数.词汇?.语域倾向 !== undefined) 标签列表.push(`语域：${参数.词汇.语域倾向}`)
-  if (参数.词汇?.虚词密度倾向 !== undefined) 标签列表.push(`虚词：${参数.词汇.虚词密度倾向}`)
-  if (参数.韵律?.句长倾向 !== undefined) 标签列表.push(`句长：${参数.韵律.句长倾向}`)
-  if (参数.韵律?.停顿节奏倾向 !== undefined) 标签列表.push(`节奏：${参数.韵律.停顿节奏倾向}`)
-  if (参数.韵律?.典型句长区间 !== undefined)
-    标签列表.push(`句长区间：${参数.韵律.典型句长区间[0]}~${参数.韵律.典型句长区间[1]}字`)
-  if (参数.韵律?.偏好结尾标点 !== undefined)
-    标签列表.push(`结尾标点：${参数.韵律.偏好结尾标点 === '' ? '无' : 参数.韵律.偏好结尾标点}`)
-  return 标签列表
-}
 
 export class 文风工作台组件 extends 组件基类<发出事件类型, 监听事件类型> {
   static {
@@ -127,7 +96,11 @@ export class 文风工作台组件 extends 组件基类<发出事件类型, 监�
           点击处理函数: async (): Promise<void> => {
             let 角色 = this.当前角色
             if (角色 === null) return
-            if ((await this.确认已配置AI('编辑角色')) === false) return
+            let 继续 = await 确认AI配置或继续(
+              '编辑角色',
+              '配置 AI 后，可根据灵感或微调后的参数自动生成或刷新角色名称与白话简介。',
+            )
+            if (继续 === false) return
             打开角色编辑弹窗(角色, async (): Promise<void> => {
               await this.加载角色列表()
             })
@@ -179,7 +152,11 @@ export class 文风工作台组件 extends 组件基类<发出事件类型, 监�
                   文本: '+ 新建角色',
                   尺寸: '紧凑',
                   点击处理函数: async (): Promise<void> => {
-                    if ((await this.确认已配置AI('新建角色')) === false) return
+                    let 继续 = await 确认AI配置或继续(
+                      '新建角色',
+                      '配置 AI 后，只需写一句灵感或点击随机抽卡，就能自动生成协调的风格参数、标签名与白话简介。',
+                    )
+                    if (继续 === false) return
                     打开角色编辑弹窗(null, async (新id?: string): Promise<void> => {
                       if (新id !== undefined) this.当前角色id = 新id
                       await this.加载角色列表()
@@ -300,23 +277,6 @@ export class 文风工作台组件 extends 组件基类<发出事件类型, 监�
     容器.replaceChildren(...按钮列表)
   }
 
-  private async 确认已配置AI(操作名称: string): Promise<boolean> {
-    try {
-      let 配置结果 = await API管理器.请求postJson并处理错误('/api/project/style/ai-config-get', {})
-      if (配置结果.config !== null) return true
-      let 前往配置 = await 显示确认对话框(
-        `${操作名称}需要先配置 AI 模型服务。\n点击「确定」立即前往「系统 -> AI 模型服务」进行配置。`,
-        '需要配置 AI 模型服务',
-      )
-      if (前往配置 === true) {
-        window.location.assign('./main.html?tab=system&subtab=ai-config')
-      }
-      return false
-    } catch {
-      return false
-    }
-  }
-
   private 渲染左侧参数(): void {
     let 容器 = this.左侧参数容器
     if (容器 === null) return
@@ -331,22 +291,44 @@ export class 文风工作台组件 extends 组件基类<发出事件类型, 监�
       return
     }
 
-    let 标签列表 = 格式化参数标签(角色.styleParams)
+    let 分组列表 = 格式化理论参数分组(角色.styleParams)
     let 内容节点 =
-      标签列表.length > 0
+      分组列表.length > 0
         ? 创建元素('div', {
-            style: { display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '6px' },
-            children: 标签列表.map((文本) =>
-              创建元素('span', {
-                textContent: 文本,
+            style: { display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '4px' },
+            children: 分组列表.map((分组) =>
+              创建元素('div', {
                 style: {
-                  fontSize: '12px',
-                  padding: '3px 8px',
-                  borderRadius: '999px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '6px',
+                  padding: '8px 10px',
+                  borderRadius: 'var(--圆角-中)',
                   border: '1px solid var(--边框颜色)',
                   background: 'var(--背景颜色)',
-                  color: 'var(--次要文字颜色)',
                 },
+                children: [
+                  创建元素('div', {
+                    textContent: 分组.理论,
+                    style: { fontSize: '12px', fontWeight: '600', color: 'var(--文字颜色)' },
+                  }),
+                  创建元素('div', {
+                    style: { display: 'flex', flexWrap: 'wrap', gap: '5px' },
+                    children: 分组.标签列表.map((文本) =>
+                      创建元素('span', {
+                        textContent: 文本,
+                        style: {
+                          fontSize: '11px',
+                          padding: '2px 7px',
+                          borderRadius: '999px',
+                          border: '1px solid var(--边框颜色)',
+                          background: 'var(--面板背景颜色)',
+                          color: 'var(--次要文字颜色)',
+                        },
+                      }),
+                    ),
+                  }),
+                ],
               }),
             ),
           })
@@ -380,7 +362,7 @@ export class 文风工作台组件 extends 组件基类<发出事件类型, 监�
       },
       children: [
         创建元素('div', {
-          textContent: `风格参数（${标签列表.length} 项）`,
+          textContent: '风格参数',
           style: { fontSize: '12px', fontWeight: '600', color: 'var(--次要文字颜色)' },
         }),
         内容节点,
@@ -495,7 +477,12 @@ export class 文风工作台组件 extends 组件基类<发出事件类型, 监�
             new 普通按钮({
               文本: '+ 添加例句',
               尺寸: '紧凑',
-              点击处理函数: (): void => {
+              点击处理函数: async (): Promise<void> => {
+                let 继续 = await 确认AI配置或继续(
+                  '添加参考例句',
+                  '配置 AI 后，可结合当前角色参数与已有例句一键生成贴合口吻的新例句。',
+                )
+                if (继续 === false) return
                 打开添加例句弹窗(角色, async (): Promise<void> => {
                   await this.加载当前角色详情()
                 })

@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  NODE_OPTIONS: --max-old-space-size=1792
+  NODE_OPTIONS: --max-old-space-size=1280
 
 jobs:
   ci:

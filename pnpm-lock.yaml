@@ -59,8 +59,8 @@ importers:
         specifier: ^0.3.2
         version: 0.3.2(@types/node@25.0.6)(lightningcss@1.33.0)
       '@lsby/writing-style-benchmark-ir-pipeline':
-        specifier: 0.3.0
-        version: 0.3.0(encoding@0.1.13)(ws@8.18.3)
+        specifier: 0.6.1
+        version: 0.6.1(encoding@0.1.13)(ws@8.18.3)
       '@modelcontextprotocol/sdk':
         specifier: 1.20.0
         version: 1.20.0
@@ -1421,8 +1421,8 @@ packages:
     resolution: {integrity: sha512-+fe1bdg0IenaZGbwzb+OhWiaoRBDydIDEi8hlzK08Bh3koWITnm1Lao4Niafzq5ipt29TOSTtfAAkrZEJOXVGA==}
     hasBin: true
 
-  '@lsby/writing-style-benchmark-ir-pipeline@0.3.0':
-    resolution: {integrity: sha512-79OWNqzs6X6InlaYcHMiENt+lnwUJR3JwVWxaYp4t6wpjCvImNnUJL+Yt5bFeKaI06y0N/TlwrwyHrLvWHI/xQ==}
+  '@lsby/writing-style-benchmark-ir-pipeline@0.6.1':
+    resolution: {integrity: sha512-fBD4ubhMz0CeQhMtnJ53ISaJuhJO6dHYJg/xm7TTzStaAudOVwnWVDvzRVgNlpl6M1EQaU/pOP0IhNtovv4Y5w==}
     hasBin: true
 
   '@malept/cross-spawn-promise@2.0.0':
@@ -7610,7 +7610,7 @@ snapshots:
       - supports-color
       - terser
 
-  '@lsby/writing-style-benchmark-ir-pipeline@0.3.0(encoding@0.1.13)(ws@8.18.3)':
+  '@lsby/writing-style-benchmark-ir-pipeline@0.6.1(encoding@0.1.13)(ws@8.18.3)':
     dependencies:
       '@modelcontextprotocol/server': 2.4.0
       jsonrepair: 3.15.0

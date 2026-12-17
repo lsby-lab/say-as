@@ -52,7 +52,7 @@ export class AI模型配置面板组件 extends 组件基类<发出事件类型,
         创建元素('h2', { textContent: 'AI 模型服务配置', style: { margin: '0', fontSize: '18px' } }),
         创建元素('p', {
           textContent:
-            '说明：此处的 AI 仅用于在新建/编辑角色时自动生成名称与简介；通过 MCP 生成文本时使用的是宿主智能体自身的额度，不会消耗此处配置的 AI。',
+            '说明：此处的 AI 仅用于生成角色和例句；通过 MCP 生成文本时使用的是宿主智能体自身的额度，不会消耗此处配置的 AI。',
           style: { margin: '0', fontSize: '13px', color: 'var(--次要文字颜色)', lineHeight: '1.5' },
         }),
       ],
@@ -362,8 +362,8 @@ export class AI模型配置面板组件 extends 组件基类<发出事件类型,
     let baseUrl = this.地址输入?.获得值().trim() ?? ''
     let apiKey = this.获得密钥值()
     let modelName = this.模型输入?.获得值().trim() ?? ''
-    if (baseUrl === '' || apiKey === '' || modelName === '') {
-      警告提示('请先填写接口地址、API Key 和模型名称')
+    if (baseUrl === '' || modelName === '') {
+      警告提示('请先填写接口地址和模型名称')
       return
     }
     let 结果 = await API管理器.请求postJson并处理错误('/api/project/style/ai-config-test', {
@@ -383,8 +383,8 @@ export class AI模型配置面板组件 extends 组件基类<发出事件类型,
     let baseUrl = this.地址输入?.获得值().trim() ?? ''
     let apiKey = this.获得密钥值()
     let modelName = this.模型输入?.获得值().trim() ?? ''
-    if (baseUrl === '' || apiKey === '' || modelName === '') {
-      警告提示('请完整填写接口地址、API Key 和模型名称')
+    if (baseUrl === '' || modelName === '') {
+      警告提示('请先填写接口地址和模型名称')
       return
     }
     await API管理器.请求postJson并处理错误('/api/project/style/ai-config-save', {

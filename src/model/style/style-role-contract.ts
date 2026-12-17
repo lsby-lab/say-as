@@ -11,7 +11,7 @@ export let 默认角色生成提示词 = [
 export let AI模型配置Schema = z
   .object({
     baseUrl: z.string().trim().min(1),
-    apiKey: z.string().trim().min(1),
+    apiKey: z.string().trim(),
     modelName: z.string().trim().min(1),
     supportsToolCall: z.boolean(),
   })
@@ -20,7 +20,6 @@ export type AI模型配置 = z.infer<typeof AI模型配置Schema>
 
 export let 可选风格参数V3Schema = z
   .object({
-    听话人称呼: z.string().trim().min(1).optional(),
     语域: z
       .object({
         权力差: z.number().optional(),
@@ -32,7 +31,11 @@ export let 可选风格参数V3Schema = z
     内容: z
       .object({
         事件颗粒度: z.enum(['宏观概括', '均衡叙事', '微观细致']).optional(),
-        允许现场闲笔: z.boolean().optional(),
+        闲笔数量区间: z
+          .tuple([z.number().int().min(0), z.number().int().positive()])
+          .nullable()
+          .optional(),
+        转写去修辞: z.boolean().optional(),
       })
       .strict()
       .optional(),
@@ -44,13 +47,20 @@ export let 可选风格参数V3Schema = z
       .strict()
       .optional(),
     礼貌: z
-      .object({ 缓冲倾向: z.enum(['直白率真', '适度顾全', '委婉克制']).optional() })
+      .object({
+        缓冲倾向: z.enum(['直白率真', '适度顾全', '委婉克制']).optional(),
+        面子威胁度权重: z.object({ 低: z.number(), 中: z.number(), 高: z.number() }).strict().optional(),
+      })
       .strict()
       .optional(),
     行为: z
       .object({
         语力偏好: z.enum(['陈述为主', '夹叙夹议反问', '情绪外放感叹']).optional(),
         情绪波动幅度: z.enum(['克制平稳', '适中起伏', '强烈鲜明']).optional(),
+        允许行为列表: z
+          .array(z.enum(['断言', '质问', '祈使', '感叹', '反讽']))
+          .min(1)
+          .optional(),
       })
       .strict()
       .optional(),
@@ -73,6 +83,11 @@ export let 可选风格参数V3Schema = z
       .object({
         扩展强度: z.enum(['克制留白', '均衡展开', '细腻丰沛']).optional(),
         偏好扩展方向: z.enum(['心理推演为主', '现场感官为主', '逻辑因果为主', '均衡']).optional(),
+        最大卫星数: z.number().int().min(0).max(5).optional(),
+        允许卫星类型: z
+          .array(z.enum(['详述细化', '心理推演', '背景补全', '现场环境', '让步考量']))
+          .min(1)
+          .optional(),
       })
       .strict()
       .optional(),
@@ -91,8 +106,9 @@ export let 可选风格参数V3Schema = z
       .object({
         句长倾向: z.enum(['极短碎句', '短句为主', '长短交错', '绵密长句']).optional(),
         停顿节奏倾向: z.enum(['高频逗号急促', '短促句号利落', '反问感叹多', '波澜不惊']).optional(),
+        音步偏好: z.enum(['双音节偶步对称', '自然均衡音步', '参差口语音步', '随语域自动']).optional(),
         典型句长区间: z.tuple([z.number().int().positive(), z.number().int().positive()]).optional(),
-        偏好结尾标点: z.enum(['。', '.', '？', '！', '……', '']).optional(),
+        语气助词补偿: z.enum(['禁用', '按需偶用', '口语常用']).optional(),
       })
       .strict()
       .optional(),
