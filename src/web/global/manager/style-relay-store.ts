@@ -1,4 +1,4 @@
-import * as z from 'zod-mcp'
+import { z } from 'zod'
 import { 项目标识 } from '../../../app/meta-info'
 import { 获得环境变量 } from '../../../global/env/env'
 import { 文风中转登记, 文风中转登记模式 } from '../../../model/style/style-relay-contract'

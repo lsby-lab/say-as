@@ -1,9 +1,10 @@
 import {
-  IR写作会话,
   信息结构理论参数Schema,
   信息裁剪理论参数Schema,
   修辞扩展理论参数Schema,
   内容理论参数Schema,
+  写作IR工作台,
+  提取有效理论约束,
   礼貌理论参数Schema,
   言语行为理论参数Schema,
   评价理论参数Schema,
@@ -11,15 +12,16 @@ import {
   话语理论参数Schema,
   语域理论参数Schema,
   韵律封装理论参数Schema,
-  type 会话推进结果,
 } from '@lsby/writing-style-benchmark-ir-pipeline'
-import { Kysely } from 'kysely'
-import * as z from 'zod-mcp'
+import { z } from 'zod'
 import { 全局资源 } from '../../global/global'
-import { 合并风格参数, 构建完整IR风格参数, 生成随机风格参数 } from '../../model/style/runtime/random-style'
-import type { DB } from '../../types/db'
+import {
+  合并风格参数,
+  拼接例句参考任务,
+  构建IR理论参数集,
+  生成随机风格参数,
+} from '../../model/style/runtime/random-style'
 import { 随机抽取角色例句 } from './style-example-logic'
-import { 尝试执行动态MCP工具, 获得动态MCP工具定义列表 } from './style-mcp-dynamic-tools'
 import { 列出文风角色, 创建文风角色, 删除文风角色, 按角色名查找文风角色, 更新文风角色 } from './style-role-logic'
 
 export type 文风MCP工具结果 = { content: { type: 'text'; text: string }[]; isError?: boolean }
@@ -39,17 +41,30 @@ let MCP可选风格参数模式 = z
     结构: 信息结构理论参数Schema.partial().optional(),
     词汇: 词汇映射理论参数Schema.partial().optional(),
     韵律: 韵律封装理论参数Schema.partial().optional(),
-    风格例句: z.array(z.string().trim().min(1)).optional().describe('可选：表层渲染参考例句'),
   })
   .strict()
 
 let 无参数模式 = z.object({}).strict()
 
+let 随机风格参数模式 = z
+  .object({
+    certainty: z
+      .number()
+      .min(0)
+      .max(1)
+      .optional()
+      .describe('确定度（0 ~ 1，默认 0.5）：越大保留的固有参数越多，越小留白越多、由写作模型自由发挥'),
+  })
+  .strict()
+
 let 创建角色参数模式 = z
   .object({
     name: z.string().trim().min(1).describe('角色名称'),
     description: z.string().trim().min(1).describe('由你根据风格参数归纳的角色整体心理姿态与文风描述'),
-    style: MCP可选风格参数模式.describe('该角色对应的各语言学与语用学风格参数'),
+    style: MCP可选风格参数模式.describe(
+      '该角色对应的各语言学与语用学风格参数（无需填满，留空表示交由写作模型临场决定）',
+    ),
+    examples: z.array(z.string().trim().min(1)).optional().describe('可选：角色说话预览例句列表'),
   })
   .strict()
 
@@ -66,81 +81,31 @@ let 删除角色参数模式 = z
   .object({ role_name: z.string().trim().min(1).describe('要删除的角色名称，支持模糊匹配') })
   .strict()
 
-let 启动IR参数模式 = z
+let 创建写作会话参数模式 = z
   .object({
     task: z.string().trim().min(1).describe('用户的完整写作任务描述（含题材、要求与字数等）'),
+    kind: z
+      .enum(['article', 'rewrite', 'dialogue'])
+      .describe('任务类型（article=写作，rewrite=改写/重写/转写，dialogue=对话回复）'),
     role_name: z.string().trim().min(1).describe('必选：已保存的文风角色名称，支持模糊匹配'),
-    listener: z.string().trim().min(1).describe('必选：当前对话的听话人或目标受众名称（由你结合任务与场景动态决定）'),
-    listener_description: z
-      .string()
-      .trim()
-      .min(1)
-      .describe('必选：当前听话人的身份、关系或交互姿态描述（由你结合任务与场景动态决定）'),
-    output_title: z.boolean().describe('必选：是否在最终成文中输出标题（例如文章通常为 true，日常回复通常为 false）'),
-    paragraph_separator: z.string().describe('必选：段落之间的拼接分隔符（例如 "\\n\\n" 或 "\\n"）'),
+    output_title: z.boolean().optional().default(true).describe('可选：是否在最终成文中输出标题，默认 true'),
+    paragraph_separator: z.string().optional().default('\n\n').describe('可选：段落拼接分隔符，默认 "\\n\\n"'),
     style: MCP可选风格参数模式.optional().describe(
-      '可选：用于覆盖角色默认参数或补全角色中留空（悬而未决）的理论参数。角色中填入的参数仅作为默认值，允许并强烈建议根据角色简介与本次实际对话场景（如对上级/对下属）通过此字段临场覆盖；对于角色中留空未填的参数，也请在此结合场景主动决定！',
+      '可选：用于临场覆盖角色默认参数或补充约束；未指定且角色中也留空的参数将置为 null，由你在工作台中自由决定',
     ),
   })
   .strict()
 
-let 提交IR参数模式 = z
-  .object({
-    sessionId: z.string().trim().min(1).describe('ir_start 返回的 sessionId'),
-    payload: z.unknown().describe('严格符合上一步返回的 jsonSchema 的 JSON 对象'),
-  })
-  .strict()
+let 会话过期毫秒 = 60 * 60 * 1000
+let 活跃工作台表 = new Map<string, { 用户id: string; 工作台: 写作IR工作台; 最后活跃时间: number }>()
 
-let 会话过期毫秒 = 2 * 60 * 60 * 1000
-let 活跃会话表 = new Map<string, { 用户id: string; 会话: IR写作会话; 最后活跃时间: number }>()
-
-async function 清理过期会话(数据库: Kysely<DB>): Promise<void> {
+function 清理过期工作台(): void {
   let 当前毫秒 = Date.now()
-  for (let [会话id, 记录] of 活跃会话表.entries()) {
+  for (let [会话id, 记录] of 活跃工作台表.entries()) {
     if (当前毫秒 - 记录.最后活跃时间 > 会话过期毫秒) {
-      活跃会话表.delete(会话id)
+      活跃工作台表.delete(会话id)
     }
   }
-  let 过期时间 = new Date(当前毫秒 - 会话过期毫秒).toISOString()
-  await 数据库.deleteFrom('ir_writing_session').where('updated_at', '<', 过期时间).execute()
-}
-
-async function 保存会话快照(数据库: Kysely<DB>, 用户id: string, 会话: IR写作会话): Promise<void> {
-  let 现在 = new Date().toISOString()
-  let 快照文本 = JSON.stringify(会话.导出快照())
-  let 已有 = await 数据库.selectFrom('ir_writing_session').select('id').where('id', '=', 会话.会话id).executeTakeFirst()
-  if (已有 === undefined) {
-    await 数据库
-      .insertInto('ir_writing_session')
-      .values({ id: 会话.会话id, user_id: 用户id, snapshot: 快照文本, created_at: 现在, updated_at: 现在 })
-      .execute()
-  } else {
-    await 数据库
-      .updateTable('ir_writing_session')
-      .set({ snapshot: 快照文本, updated_at: 现在 })
-      .where('id', '=', 会话.会话id)
-      .where('user_id', '=', 用户id)
-      .execute()
-  }
-  活跃会话表.set(会话.会话id, { 用户id, 会话, 最后活跃时间: Date.now() })
-}
-
-async function 加载或恢复会话(数据库: Kysely<DB>, 用户id: string, 会话id: string): Promise<IR写作会话 | null> {
-  let 内存记录 = 活跃会话表.get(会话id)
-  if (内存记录 !== undefined && 内存记录.用户id === 用户id) {
-    内存记录.最后活跃时间 = Date.now()
-    return 内存记录.会话
-  }
-  let 行 = await 数据库
-    .selectFrom('ir_writing_session')
-    .select('snapshot')
-    .where('id', '=', 会话id)
-    .where('user_id', '=', 用户id)
-    .executeTakeFirst()
-  if (行 === undefined) return null
-  let 恢复会话 = await IR写作会话.从快照恢复(JSON.parse(行.snapshot))
-  活跃会话表.set(会话id, { 用户id, 会话: 恢复会话, 最后活跃时间: Date.now() })
-  return 恢复会话
 }
 
 function 转换JSONSchema(模式: z.ZodTypeAny): Record<string, unknown> {
@@ -149,65 +114,50 @@ function 转换JSONSchema(模式: z.ZodTypeAny): Record<string, unknown> {
   return 副本
 }
 
-function 格式化IR推进结果(结果: 会话推进结果): 文风MCP工具结果 {
-  if (结果.状态 === '等待输入') {
-    return {
-      content: [
-        {
-          type: 'text',
-          text: JSON.stringify({
-            status: 'awaiting_input',
-            sessionId: 结果.会话id,
-            step: 结果.说明书.步骤,
-            instruction: '请严格按 systemPrompt、userPrompt 与 jsonSchema 推理生成结果对象，然后调用 ir_submit 提交。',
-            systemPrompt: 结果.说明书.系统提示,
-            userPrompt: 结果.说明书.用户提示,
-            jsonSchema: 结果.说明书.jsonSchema,
-          }),
-        },
-      ],
-    }
-  }
-  if (结果.状态 === '校验失败') {
-    return {
-      content: [
-        {
-          type: 'text',
-          text: JSON.stringify({
-            status: 'validation_error',
-            sessionId: 结果.会话id,
-            error: 结果.错误信息,
-            instruction: '上一步提交未通过校验，请根据 error 中的具体原因修复 JSON 后重新调用 ir_submit 提交。',
-            step: 结果.说明书.步骤,
-            systemPrompt: 结果.说明书.系统提示,
-            userPrompt: 结果.说明书.用户提示,
-            jsonSchema: 结果.说明书.jsonSchema,
-          }),
-        },
-      ],
-    }
-  }
-  return {
-    content: [{ type: 'text', text: JSON.stringify({ status: 'completed', sessionId: 结果.会话id, text: 结果.正文 }) }],
-  }
+function 构造工作台模板工具列表(): ReturnType<写作IR工作台['列出工具']> {
+  return new 写作IR工作台({
+    写作任务: '模板',
+    题目类型: 'article',
+    人设: { 名称: '模板', 描述: '模板' },
+    理论: 构建IR理论参数集({}),
+  }).列出工具()
 }
 
+function 注入会话IdSchema(原始Schema: Record<string, unknown>): Record<string, unknown> {
+  let 副本 = structuredClone(原始Schema)
+  let 属性表 =
+    typeof 副本['properties'] === 'object' && 副本['properties'] !== null && !Array.isArray(副本['properties'])
+      ? (副本['properties'] as Record<string, unknown>)
+      : {}
+  属性表['sessionId'] = { type: 'string', minLength: 1, description: 'create_writing_session 返回的 sessionId' }
+  副本['properties'] = 属性表
+
+  let 必填列表 = Array.isArray(副本['required']) ? [...(副本['required'] as string[])] : []
+  if (必填列表.includes('sessionId') === false) {
+    必填列表.push('sessionId')
+  }
+  副本['required'] = 必填列表
+  return 副本
+}
+
+let 工作台工具名称集合 = new Set(构造工作台模板工具列表().map((项) => 项.名称))
+
 export function 获得文风MCP工具定义列表(): 文风MCP工具定义[] {
-  return [
+  let 角色工具列表: 文风MCP工具定义[] = [
     {
       name: 'list_style_roles',
-      description: '列出当前所有可用的文风角色及其 AI 描述与风格参数配置。',
+      description: '列出当前所有可用的文风角色及其 AI 描述与默认风格参数配置。',
       inputSchema: 转换JSONSchema(无参数模式),
     },
     {
       name: 'random_style_params',
       description:
-        '随机抽取一套完整的语言学与语用学风格参数模板（不含角色名与人格描述）。适合在用户想“随机捏一个新角色”时先调用此工具获取随机参数，再由你结合参数推导出角色名称和描述后调用 create_style_role 保存。',
-      inputSchema: 转换JSONSchema(无参数模式),
+        '按指定「确定度」（0~1）随机抽取一套风格参数模板（不含角色名与人格描述）。确定度越大锁定的参数越多，越小留白越多。',
+      inputSchema: 转换JSONSchema(随机风格参数模式),
     },
     {
       name: 'create_style_role',
-      description: '创建并保存一个新的文风角色。需由你填写角色名称、总结好的描述以及各语言学风格参数。',
+      description: '创建并保存一个新的文风角色。需由你填写角色名称、总结好的描述、风格参数及可选预览例句。',
       inputSchema: 转换JSONSchema(创建角色参数模式),
     },
     {
@@ -217,18 +167,20 @@ export function 获得文风MCP工具定义列表(): 文风MCP工具定义[] {
     },
     { name: 'delete_style_role', description: '删除指定的文风角色。', inputSchema: 转换JSONSchema(删除角色参数模式) },
     {
-      name: 'ir_start',
+      name: 'create_writing_session',
       description:
-        '启动受控写作会话（工作流：调用 ir_start -> 按返回的说明书与 jsonSchema 推理并反复调用 ir_submit 提交 -> 直到 status 为 completed 输出 text）。必须通过 role_name 指定角色，并由你结合当前任务与交互对象决定 listener、listener_description、output_title 与 paragraph_separator。注意：角色预设的理论参数仅作默认值，允许且强烈建议根据角色简介与实际发生对话的场景通过 style 进行临场覆盖；若角色存在留空未填的参数，请结合场景在 style 中主动决定！',
-      inputSchema: 转换JSONSchema(启动IR参数模式),
+        '基于指定文风角色创建纯自然语言驱动的写作工作台会话并返回 sessionId。先调用 set_content 与 plan_discourse 建立最简可渲染 IR，再自由选择任意可选理论工具（apply_register / apply_politeness / apply_speech_act / apply_appraisal / apply_trimming / apply_expansion / apply_information_structure / apply_lexical_mapping / apply_prosody）增量优化，最后调用 compile_render_manifest 与 submit_article 交付正文。',
+      inputSchema: 转换JSONSchema(创建写作会话参数模式),
     },
-    {
-      name: 'ir_submit',
-      description: '提交当前步骤的 JSON 推理结果并推进受控写作会话，直至 status 为 completed。',
-      inputSchema: 转换JSONSchema(提交IR参数模式),
-    },
-    ...获得动态MCP工具定义列表(),
   ]
+
+  let 工作台工具列表: 文风MCP工具定义[] = 构造工作台模板工具列表().map((工具) => ({
+    name: 工具.名称,
+    description: 工具.描述,
+    inputSchema: 注入会话IdSchema(工具.输入JsonSchema),
+  }))
+
+  return [...角色工具列表, ...工作台工具列表]
 }
 
 export async function 执行文风MCP工具(
@@ -239,9 +191,7 @@ export async function 执行文风MCP工具(
   let 数据库 = 全局资源.获得数据库().获得句柄()
 
   try {
-    await 清理过期会话(数据库)
-    let 动态结果 = await 尝试执行动态MCP工具(数据库, 用户id, 工具名, 原始参数)
-    if (动态结果 !== null) return 动态结果
+    清理过期工作台()
 
     if (工具名 === 'list_style_roles') {
       无参数模式.parse(原始参数)
@@ -251,27 +201,27 @@ export async function 执行文风MCP工具(
           content: [
             {
               type: 'text',
-              text: '当前没有任何文风角色。你可以调用 random_style_params 随机抽一套参数，或直接设计参数并调用 create_style_role 创建角色，也可以直接用 ir_start 的 style 参数写作。',
+              text: '当前没有任何文风角色。你可以调用 random_style_params 随机抽一套参数，或直接设计参数并调用 create_style_role 创建角色。',
             },
           ],
         }
       }
       let 行 = 角色列表.map(
-        (角色) => `- ${角色.name}：${角色.description}（默认参数：${JSON.stringify(角色.styleParams)}）`,
+        (角色) => `- ${角色.name}：${角色.description}（预设参数：${JSON.stringify(角色.styleParams)}）`,
       )
       return {
         content: [
           {
             type: 'text',
-            text: `当前可用文风角色（注意：以下理论参数仅作为默认值，调用 ir_start 时允许且推荐根据角色简介和实际对话场景通过 style 临场覆盖；角色中留空未填的参数请结合场景主动补齐决定）：\n${行.join('\n')}`,
+            text: `当前可用文风角色（角色中未填的参数在写作会话中将设为 null，由你结合任务与场景自主决定）：\n${行.join('\n')}`,
           },
         ],
       }
     }
 
     if (工具名 === 'random_style_params') {
-      无参数模式.parse(原始参数)
-      let 候选参数 = 生成随机风格参数()
+      let 参数 = 随机风格参数模式.parse(原始参数)
+      let 候选参数 = 生成随机风格参数(参数.certainty ?? 0.5)
       return {
         content: [
           {
@@ -279,7 +229,7 @@ export async function 执行文风MCP工具(
             text: JSON.stringify({
               style: 候选参数,
               instruction:
-                '请根据以上随机抽取的语言学参数，为这个角色构思一个贴合的角色名与 30-80 字人格风格描述，然后调用 create_style_role 保存（或先展示给用户确认）。',
+                '请根据以上随机抽取的语言学参数，为这个角色构思一个贴合的角色名、30-80 字人格风格描述与 1-2 句说话预览例句，然后调用 create_style_role 保存（或先展示给用户确认）。',
             }),
           },
         ],
@@ -292,6 +242,7 @@ export async function 执行文风MCP工具(
         name: 参数.name,
         description: 参数.description,
         styleParams: 参数.style,
+        examples: 参数.examples,
       })
       return {
         content: [{ type: 'text', text: JSON.stringify({ id: 创建结果.id, name: 参数.name, status: 'created' }) }],
@@ -327,9 +278,8 @@ export async function 执行文风MCP工具(
       return { content: [{ type: 'text', text: JSON.stringify({ id: 角色.id, name: 角色.name, status: 'deleted' }) }] }
     }
 
-    if (工具名 === 'ir_start') {
-      await 清理过期会话(数据库)
-      let 参数 = 启动IR参数模式.parse(原始参数)
+    if (工具名 === 'create_writing_session') {
+      let 参数 = 创建写作会话参数模式.parse(原始参数)
       let 角色 = await 按角色名查找文风角色(数据库, 用户id, 参数.role_name)
       if (角色 === null) {
         let 全部 = await 列出文风角色(数据库, 用户id)
@@ -341,43 +291,59 @@ export async function 执行文风MCP工具(
         return { content: [{ type: 'text', text: 提示 }], isError: true }
       }
 
-      let 抽样例句 = await 随机抽取角色例句(数据库, 用户id, 角色.id, 1)
+      let 抽样例句 = await 随机抽取角色例句(数据库, 用户id, 角色.id, 3)
       let 合并参数 = 参数.style !== undefined ? 合并风格参数(角色.styleParams, 参数.style) : 角色.styleParams
-      let 风格例句列表 = 参数.style?.风格例句 ?? (抽样例句.length > 0 ? 抽样例句 : undefined)
+      let 理论约束 = 构建IR理论参数集(合并参数)
+      let 写作任务 = 拼接例句参考任务(参数.task, 抽样例句)
 
-      let 完整风格 = 构建完整IR风格参数({
-        角色名称: 角色.name,
-        心理与姿态描述: 角色.description,
-        听话人: 参数.listener,
-        听话人描述: 参数.listener_description,
-        输出标题: 参数.output_title,
-        段落分隔符: 参数.paragraph_separator,
-        参数: 合并参数,
-        风格例句: 风格例句列表,
+      let sessionId = globalThis.crypto.randomUUID()
+      let 工作台 = new 写作IR工作台({
+        写作任务,
+        题目类型: 参数.kind,
+        人设: { 名称: 角色.name, 描述: 角色.description },
+        理论: 理论约束,
+        成文排版: { 输出标题: 参数.output_title, 段落分隔符: 参数.paragraph_separator },
       })
-      let { 会话, 结果 } = await IR写作会话.启动({
-        写作任务: 参数.task,
-        风格: 完整风格,
-        题目: {
-          kind: 完整风格.理论.语域.语式媒介 === '即时对话' || 参数.task.includes('对话') ? 'dialogue' : 'article',
-        },
-      })
-      await 保存会话快照(数据库, 用户id, 会话)
-      return 格式化IR推进结果(结果)
+      活跃工作台表.set(sessionId, { 用户id, 工作台, 最后活跃时间: Date.now() })
+
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify({
+              sessionId,
+              role: { name: 角色.name, description: 角色.description },
+              sampledExamplesCount: 抽样例句.length,
+              当前IR状态: 工作台.获得IR就绪状态(),
+              有效理论约束: 提取有效理论约束(理论约束),
+              instruction:
+                '写作会话已创建。请先调用 set_content 与 plan_discourse 构建最简可渲染 IR，随后自由选择需要的理论工具增量优化（严格遵守有效理论约束，未约束维度由你自主决定），满意后调用 compile_render_manifest 与 submit_article 交付。',
+            }),
+          },
+        ],
+      }
     }
 
-    if (工具名 === 'ir_submit') {
-      await 清理过期会话(数据库)
-      let 参数 = 提交IR参数模式.parse(原始参数)
-      let 会话 = await 加载或恢复会话(数据库, 用户id, 参数.sessionId)
-      if (会话 === null) {
-        return { content: [{ type: 'text', text: `未找到或已过期会话：${参数.sessionId}` }], isError: true }
+    if (工作台工具名称集合.has(工具名)) {
+      let 原始会话id = 原始参数['sessionId']
+      if (typeof 原始会话id !== 'string' || 原始会话id.trim() === '') {
+        return { content: [{ type: 'text', text: '缺少有效的 sessionId 参数' }], isError: true }
       }
-      let 结果 = await 会话.提交当前步骤(参数.payload)
-      if (结果.状态 === '已完成' || 结果.状态 === '等待输入') {
-        await 保存会话快照(数据库, 用户id, 会话)
+      let 会话记录 = 活跃工作台表.get(原始会话id)
+      if (会话记录 === undefined || 会话记录.用户id !== 用户id) {
+        return { content: [{ type: 'text', text: `未找到或已过期会话：${原始会话id}` }], isError: true }
       }
-      return 格式化IR推进结果(结果)
+      会话记录.最后活跃时间 = Date.now()
+
+      let 工具参数 = { ...原始参数 }
+      delete 工具参数['sessionId']
+
+      let 实际工具 = 会话记录.工作台.列出工具().find((项) => 项.名称 === 工具名)
+      if (实际工具 === undefined) {
+        return { content: [{ type: 'text', text: `未找到工作台工具：${工具名}` }], isError: true }
+      }
+      let 输出 = 实际工具.执行(工具参数)
+      return { content: [{ type: 'text', text: JSON.stringify(输出) }] }
     }
 
     return { content: [{ type: 'text', text: `未知的 MCP 工具：${工具名}` }], isError: true }

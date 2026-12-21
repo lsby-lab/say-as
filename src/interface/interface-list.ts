@@ -55,6 +55,7 @@ import _src_interface_project_style_role_prompt_get_index_ts from './project/sty
 import _src_interface_project_style_role_prompt_save_index_ts from './project/style/role-prompt-save/index'
 import _src_interface_project_style_role_random_describe_index_ts from './project/style/role-random-describe/index'
 import _src_interface_project_style_role_update_index_ts from './project/style/role-update/index'
+import _src_interface_project_style_role_write_index_ts from './project/style/role-write/index'
 import _src_interface_system_get_enable_registration_index_ts from './system/get-enable-registration/index'
 import _src_interface_system_get_interface_type_index_ts from './system/get-interface-type/index'
 import _src_interface_system_get_system_config_index_ts from './system/get-system-config/index'
@@ -122,6 +123,7 @@ export let interfaceApiList: 任意接口[] = [
   _src_interface_project_style_role_prompt_save_index_ts,
   _src_interface_project_style_role_random_describe_index_ts,
   _src_interface_project_style_role_update_index_ts,
+  _src_interface_project_style_role_write_index_ts,
   _src_interface_system_get_enable_registration_index_ts,
   _src_interface_system_get_interface_type_index_ts,
   _src_interface_system_get_system_config_index_ts,

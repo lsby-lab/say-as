@@ -3,7 +3,7 @@ import { Left, Right } from '@lsby/ts-fp-data'
 import { z } from 'zod'
 import { kysely插件 } from '../../../../global/plugin'
 import { 检查登录 } from '../../../../interface-logic/check/check-login-jwt'
-import { 生成随机或AI角色描述 } from '../../../../interface-logic/style/style-role-logic'
+import { 生成随机或AI角色描述 } from '../../../../interface-logic/style/style-role-generate-logic'
 import { 可选风格参数V3Schema } from '../../../../model/style/style-role-contract'
 
 let 接口路径 = '/api/project/style/role-random-describe' as const
@@ -21,6 +21,7 @@ let 接口逻辑实现 = 接口逻辑
               randomize: z.boolean(),
               inspiration: z.string().trim().optional(),
               styleParams: 可选风格参数V3Schema.optional(),
+              certainty: z.number().min(0).max(1).optional(),
             })
             .strict(),
           {},
@@ -44,7 +45,14 @@ export default new 接口(
   接口逻辑实现,
   new 常用接口返回器(
     z.string(),
-    z.object({ styleParams: 可选风格参数V3Schema, suggestedName: z.string(), description: z.string() }).strip(),
+    z
+      .object({
+        styleParams: 可选风格参数V3Schema,
+        suggestedName: z.string(),
+        description: z.string(),
+        previewExamples: z.array(z.string()),
+      })
+      .strip(),
   ),
   { 浏览器支持: '纯前端' },
 )

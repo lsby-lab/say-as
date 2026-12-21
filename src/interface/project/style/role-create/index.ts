@@ -21,6 +21,7 @@ let 接口逻辑实现 = 接口逻辑
               name: z.string().trim().min(1),
               description: z.string().trim().min(1),
               styleParams: 可选风格参数V3Schema,
+              examples: z.array(z.string().trim().min(1)).optional(),
             })
             .strict(),
           {},

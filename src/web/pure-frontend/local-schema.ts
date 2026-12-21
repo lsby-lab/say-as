@@ -50,5 +50,10 @@ export let 浏览器迁移列表: { 名称: string; 校验和: string; SQL: stri
     "名称": "20261216230922_auto",
     "SQL": "-- CreateTable\nCREATE TABLE \"ir_writing_session\" (\n    \"id\" TEXT NOT NULL PRIMARY KEY,\n    \"created_at\" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    \"updated_at\" DATETIME NOT NULL,\n    \"user_id\" TEXT NOT NULL,\n    \"snapshot\" TEXT NOT NULL\n);\n",
     "校验和": "7092bb6f29f77e6911d1f2888f4c5e36b088e6bbcf48054ded6f89721086a9f6"
+  },
+  {
+    "名称": "20261220201023_auto",
+    "SQL": "/*\n  Warnings:\n\n  - You are about to drop the `ir_writing_session` table. If the table is not empty, all the data it contains will be lost.\n\n*/\n-- DropTable\nPRAGMA foreign_keys=off;\nDROP TABLE \"ir_writing_session\";\nPRAGMA foreign_keys=on;\n",
+    "校验和": "055a814ccb935fbf79a519c9ad29f355e03a3797636251ff95e3320cb58ef89e"
   }
 ]

@@ -1,7 +1,6 @@
 import { Kysely } from 'kysely'
 import OpenAI from 'openai'
 import { z } from 'zod'
-import * as zMcp from 'zod-mcp'
 import type { 角色例句 } from '../../model/style/style-role-contract'
 import type { DB } from '../../types/db'
 import { 受控结构化AI调用, 格式化校验错误 } from './style-ai-call-helper'
@@ -88,9 +87,7 @@ let 生成例句输出Schema = z.object({ example: z.string().trim().min(1) }).s
 
 let 例句生成工具JSONSchema = ((): Record<string, unknown> => {
   let 副本: Record<string, unknown> = {
-    ...zMcp.toJSONSchema(
-      zMcp.object({ example: zMcp.string().trim().min(1).describe('生成的全新自然语言例句') }).strict(),
-    ),
+    ...z.toJSONSchema(z.object({ example: z.string().trim().min(1).describe('生成的全新自然语言例句') }).strict()),
   }
   delete 副本['$schema']
   return 副本

@@ -112,7 +112,6 @@ export let 可选风格参数V3Schema = z
       })
       .strict()
       .optional(),
-    风格例句: z.array(z.string().trim().min(1)).optional(),
   })
   .strict()
 export type 可选风格参数V3 = z.infer<typeof 可选风格参数V3Schema>

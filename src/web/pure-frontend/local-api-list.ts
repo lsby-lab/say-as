@@ -27,6 +27,7 @@ import _src_interface_project_style_role_prompt_get_index from '../../interface/
 import _src_interface_project_style_role_prompt_save_index from '../../interface/project/style/role-prompt-save/index'
 import _src_interface_project_style_role_random_describe_index from '../../interface/project/style/role-random-describe/index'
 import _src_interface_project_style_role_update_index from '../../interface/project/style/role-update/index'
+import _src_interface_project_style_role_write_index from '../../interface/project/style/role-write/index'
 import _src_interface_system_get_enable_registration_index from '../../interface/system/get-enable-registration/index'
 import _src_interface_system_get_system_config_index from '../../interface/system/get-system-config/index'
 import _src_interface_system_update_system_config_index from '../../interface/system/update-system-config/index'
@@ -63,6 +64,7 @@ export let 本地接口列表 = [
   _src_interface_project_style_role_prompt_save_index,
   _src_interface_project_style_role_random_describe_index,
   _src_interface_project_style_role_update_index,
+  _src_interface_project_style_role_write_index,
   _src_interface_system_get_enable_registration_index,
   _src_interface_system_get_system_config_index,
   _src_interface_system_update_system_config_index,

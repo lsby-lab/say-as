@@ -96,6 +96,44 @@ export function 打开角色编辑弹窗(现有角色: 文风角色摘要 | null
     宿主样式: { flex: '1', minWidth: '220px' },
   })
 
+  let 当前确定度 = 0.5
+  let 确定度数值文本 = 创建元素('span', {
+    textContent: '50%（均衡：锁定核心风格，场景维度留白）',
+    style: { fontSize: '12px', color: 'var(--文字颜色)', fontWeight: '600' },
+  })
+  let 更新确定度文案 = (值: number): void => {
+    let 百分比 = Math.round(值 * 100)
+    if (百分比 <= 30) {
+      确定度数值文本.textContent = `${String(百分比)}%（低确定度：参数留白多，适合千人千面）`
+      return
+    }
+    if (百分比 >= 75) {
+      确定度数值文本.textContent = `${String(百分比)}%（高确定度：参数锁定多，文风高度固定）`
+      return
+    }
+    确定度数值文本.textContent = `${String(百分比)}%（均衡：锁定核心风格，场景维度留白）`
+  }
+
+  let 确定度滑块 = 创建元素('input', {
+    style: { flex: '1', minWidth: '140px', cursor: 'pointer' },
+    type: 'range',
+    min: '0',
+    max: '100',
+    step: '10',
+    value: '50',
+  })
+  确定度滑块.oninput = (): void => {
+    当前确定度 = Number(确定度滑块.value) / 100
+    更新确定度文案(当前确定度)
+  }
+
+  let 预览例句输入 = new 自动伸缩文本框({
+    占位符: '点击「AI 一键生成」后会自动生成 1~2 句预览例句（每行一句，创建时将自动保存，也可手动增删）...',
+    值: '',
+    最小高度: '68px',
+    宿主样式: { width: '100%' },
+  })
+
   let 调用AI生成 = async (
     按钮: 主要按钮 | 普通按钮,
     原文: string,
@@ -114,19 +152,22 @@ export function 打开角色编辑弹窗(现有角色: 文风角色摘要 | null
         模式 === '按当前参数'
           ? { randomize: false, styleParams: 收集参数() }
           : 灵感文本 !== ''
-            ? { randomize: false, inspiration: 灵感文本 }
-            : { randomize: true }
+            ? { randomize: false, inspiration: 灵感文本, certainty: 当前确定度 }
+            : { randomize: true, certainty: 当前确定度 }
       let 结果 = await API管理器.请求postJson并处理错误('/api/project/style/role-random-describe', 请求参数)
       if (模式 === '灵感或随机') {
         回填参数(结果.styleParams)
       }
       名称输入.设置值(结果.suggestedName)
       简介输入.设置值(结果.description)
+      if (结果.previewExamples.length > 0 && 现有角色 === null) {
+        预览例句输入.设置值(结果.previewExamples.join('\n'))
+      }
       成功提示(
         模式 === '按当前参数'
           ? '已按当前参数生成名称与简介'
           : 灵感文本 !== ''
-            ? '已按灵感生成角色配置与简介'
+            ? '已按灵感生成角色配置与预览例句'
             : '已随机抽卡并完成 AI 一致性协调',
       )
     } catch {
@@ -183,6 +224,14 @@ export function 打开角色编辑弹窗(现有角色: 文风角色摘要 | null
         style: { display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' },
         children: [灵感输入, 一键生成按钮],
       }),
+      创建元素('div', {
+        style: { display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' },
+        children: [
+          创建元素('span', { textContent: '确定度：', style: { fontSize: '12px', color: 'var(--次要文字颜色)' } }),
+          确定度滑块,
+          确定度数值文本,
+        ],
+      }),
     ],
   })
 
@@ -209,7 +258,13 @@ export function 打开角色编辑弹窗(现有角色: 文风角色摘要 | null
     ],
   })
 
-  内容.append(顶部操作栏, 包裹字段('角色名称', 名称输入), 包裹字段('角色简介（可手改）', 简介输入), 高级参数折叠区)
+  内容.append(
+    顶部操作栏,
+    包裹字段('角色名称', 名称输入),
+    包裹字段('角色简介（可手改）', 简介输入),
+    ...(现有角色 === null ? [包裹字段('预览例句（可选，每行一条，创建后可在右侧继续增删）', 预览例句输入)] : []),
+    高级参数折叠区,
+  )
 
   let 尾部 = 创建元素('div', {
     style: { display: 'flex', justifyContent: 'flex-end', gap: 'var(--间距-2)', marginTop: 'var(--间距-2)' },
@@ -240,10 +295,16 @@ export function 打开角色编辑弹窗(现有角色: 文风角色摘要 | null
         }
         try {
           if (现有角色 === null) {
+            let 例句列表 = 预览例句输入
+              .获得值()
+              .split('\n')
+              .map((行) => 行.trim())
+              .filter((行) => 行 !== '')
             let 结果 = await API管理器.请求postJson并处理错误('/api/project/style/role-create', {
               name,
               description,
               styleParams,
+              ...(例句列表.length > 0 ? { examples: 例句列表 } : {}),
             })
             成功提示('已创建角色')
             await 弹窗.关闭()

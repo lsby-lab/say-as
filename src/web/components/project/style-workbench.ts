@@ -8,6 +8,7 @@ import { 主要按钮, 普通按钮 } from '../general/base/base-button'
 import { 打开添加例句弹窗 } from './style-example-modal'
 import { 打开角色编辑弹窗, 确认AI配置或继续 } from './style-modals'
 import { 格式化理论参数分组 } from './style-params-display'
+import { 创建AI主导写作卡片 } from './style-write-panel'
 import { 创建使用须知按钮 } from './system/notice-dialog'
 import { 创建版本升级按钮 } from './system/offline-notice'
 
@@ -338,7 +339,7 @@ export class 文风工作台组件 extends 组件基类<发出事件类型, 监�
             ),
           })
         : 创建元素('div', {
-            textContent: '所有参数均留空，将在写作时使用默认参数。',
+            textContent: '所有参数均留空，写作时将全部交由 AI 模型自主决定。',
             style: { fontSize: '12px', color: 'var(--次要文字颜色)', marginTop: '6px' },
           })
 
@@ -499,6 +500,7 @@ export class 文风工作台组件 extends 组件基类<发出事件类型, 监�
       ],
     })
 
-    容器.replaceChildren(例句卡片)
+    let 试写卡片 = 创建AI主导写作卡片(角色.id, 角色.name)
+    容器.replaceChildren(试写卡片, 例句卡片)
   }
 }

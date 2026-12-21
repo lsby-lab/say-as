@@ -1,4 +1,4 @@
-import * as z from 'zod-mcp'
+import { z } from 'zod'
 
 export let 文风中转JSON对象模式 = z.record(z.string(), z.json())
 
