@@ -45,14 +45,7 @@ export default new 接口(
   接口逻辑实现,
   new 常用接口返回器(
     z.string(),
-    z
-      .object({
-        styleParams: 可选风格参数V3Schema,
-        suggestedName: z.string(),
-        description: z.string(),
-        previewExamples: z.array(z.string()),
-      })
-      .strip(),
+    z.object({ styleParams: 可选风格参数V3Schema, suggestedName: z.string(), description: z.string() }).strip(),
   ),
   { 浏览器支持: '纯前端' },
 )

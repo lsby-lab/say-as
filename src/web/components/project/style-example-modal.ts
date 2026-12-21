@@ -14,23 +14,48 @@ export function 打开添加例句弹窗(角色: 文风角色摘要, 完成回�
     宿主样式: { width: '100%' },
   })
 
+  let 例句轨迹状态 = 创建元素('div', {
+    textContent: '',
+    style: {
+      display: 'none',
+      fontSize: '12px',
+      color: 'var(--次要文字颜色)',
+      lineHeight: '1.5',
+      padding: '6px 8px',
+      background: 'var(--表面背景颜色, rgba(255, 255, 255, 0.03))',
+      borderRadius: 'var(--圆角-小)',
+      border: '1px solid var(--边框颜色)',
+      wordBreak: 'break-word',
+    },
+  })
+
   let 生成按钮 = new 普通按钮({
     文本: 'AI 生成',
     尺寸: '紧凑',
     点击处理函数: async (): Promise<void> => {
       生成按钮.设置加载中(true)
       生成按钮.设置文本('生成中...')
+      例句轨迹状态.style.display = 'block'
+      例句轨迹状态.textContent =
+        '工作台运行中（模型需自主完成多轮工具调用与成文提交，耗时通常为数十秒，可在 F12 控制台查看 [say-as] 与 [ai-agent] 实时日志）...'
       try {
         let 配置结果 = await API管理器.请求postJson并处理错误('/api/project/style/ai-config-get', {})
         if (配置结果.config === null) {
+          例句轨迹状态.style.display = 'none'
           警告提示('请先在「系统 -> AI 模型服务」中配置并保存模型连接信息')
           return
         }
+        console.info('[say-as][example-ai-generate] 发送已有角色例句请求', { roleId: 角色.id, 角色名: 角色.name })
         let 结果 = await API管理器.请求postJson并处理错误('/api/project/style/example-ai-generate', { roleId: 角色.id })
+        console.info('[say-as][example-ai-generate] 收到已有角色例句结果', 结果)
         例句输入.设置值(结果.content)
-        成功提示('已生成参考例句，可继续手动修改')
-      } catch {
-        // API管理器.请求postJson并处理错误 已自动弹出错误提示
+        例句轨迹状态.textContent = `耗时 ${(结果.elapsedMs / 1000).toFixed(1)}s，轨迹（${String(结果.trajectory.length)} 步）：${结果.trajectory.join(' -> ')}`
+        成功提示(
+          `已通过工作台生成参考例句（耗时 ${(结果.elapsedMs / 1000).toFixed(1)}s，共 ${String(结果.trajectory.length)} 步），可继续手动修改`,
+        )
+      } catch (错误) {
+        console.error('[say-as][example-ai-generate] 已有角色例句请求失败', 错误)
+        例句轨迹状态.textContent = `生成失败：${错误 instanceof Error ? 错误.message : String(错误)}`
       } finally {
         生成按钮.设置加载中(false)
         生成按钮.设置文本('AI 生成')
@@ -52,6 +77,7 @@ export function 打开添加例句弹窗(角色: 文风角色摘要, 完成回�
         ],
       }),
       例句输入,
+      例句轨迹状态,
     ],
   })
 

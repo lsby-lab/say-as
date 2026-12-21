@@ -128,19 +128,81 @@ export function 打开角色编辑弹窗(现有角色: 文风角色摘要 | null
   }
 
   let 预览例句输入 = new 自动伸缩文本框({
-    占位符: '点击「AI 一键生成」后会自动生成 1~2 句预览例句（每行一句，创建时将自动保存，也可手动增删）...',
+    占位符: '点击下方「工作台生成例句」按真实写作流程试写一条，或直接手动输入（每行一条，创建时自动保存）...',
     值: '',
     最小高度: '68px',
     宿主样式: { width: '100%' },
   })
 
-  let 调用AI生成 = async (
-    按钮: 主要按钮 | 普通按钮,
-    原文: string,
-    模式: '灵感或随机' | '按当前参数',
-  ): Promise<void> => {
-    按钮.设置加载中(true)
-    按钮.设置文本('AI 生成中...')
+  let 例句场景输入 = new 普通输入框({
+    占位符: '可选：指定试写场景（如：吐槽早会），留空则由角色自拟日常表达',
+    值: '',
+    宿主样式: { flex: '1', minWidth: '200px' },
+  })
+
+  let 例句轨迹状态 = 创建元素('div', {
+    textContent: '',
+    style: {
+      display: 'none',
+      fontSize: '12px',
+      color: 'var(--次要文字颜色)',
+      lineHeight: '1.5',
+      padding: '6px 8px',
+      background: 'var(--表面背景颜色, rgba(255, 255, 255, 0.03))',
+      borderRadius: 'var(--圆角-小)',
+      border: '1px solid var(--边框颜色)',
+      wordBreak: 'break-word',
+    },
+  })
+
+  let 生成预览例句按钮 = new 普通按钮({
+    文本: '工作台生成例句',
+    尺寸: '紧凑',
+    点击处理函数: async (): Promise<void> => {
+      let name = 名称输入.获得值().trim()
+      let description = 简介输入.获得值().trim()
+      if (name === '' || description === '') {
+        警告提示('请先填写或用 AI 生成角色名称与简介')
+        return
+      }
+      生成预览例句按钮.设置加载中(true)
+      生成预览例句按钮.设置文本('工作台写作中...')
+      例句轨迹状态.style.display = 'block'
+      例句轨迹状态.textContent =
+        '工作台运行中（模型需自主完成多轮工具调用与成文提交，耗时通常为数十秒，可在 F12 控制台查看 [say-as] 与 [ai-agent] 实时日志）...'
+      try {
+        let 配置结果 = await API管理器.请求postJson并处理错误('/api/project/style/ai-config-get', {})
+        if (配置结果.config === null) {
+          例句轨迹状态.style.display = 'none'
+          警告提示('请先在「系统 -> AI 模型服务」中配置并保存模型连接信息')
+          return
+        }
+        let 场景 = 例句场景输入.获得值().trim()
+        console.info('[say-as][example-ai-generate] 发送新建草稿例句请求', { 角色名: name, 场景 })
+        let 结果 = await API管理器.请求postJson并处理错误('/api/project/style/example-ai-generate', {
+          draft: { name, description, styleParams: 收集参数() },
+          ...(场景 !== '' ? { task: 场景 } : {}),
+        })
+        console.info('[say-as][example-ai-generate] 收到新建草稿例句结果', 结果)
+        let 当前文本 = 预览例句输入.获得值().trim()
+        预览例句输入.设置值(当前文本 !== '' ? `${当前文本}\n${结果.content}` : 结果.content)
+        例句轨迹状态.textContent = `耗时 ${(结果.elapsedMs / 1000).toFixed(1)}s，轨迹（${String(结果.trajectory.length)} 步）：${结果.trajectory.join(' -> ')}`
+        成功提示(
+          `工作台生成完成（耗时 ${(结果.elapsedMs / 1000).toFixed(1)}s，共 ${String(结果.trajectory.length)} 步）`,
+        )
+      } catch (错误) {
+        console.error('[say-as][example-ai-generate] 新建草稿例句请求失败', 错误)
+        例句轨迹状态.textContent = `生成失败：${错误 instanceof Error ? 错误.message : String(错误)}`
+      } finally {
+        生成预览例句按钮.设置加载中(false)
+        生成预览例句按钮.设置文本('工作台生成例句')
+      }
+    },
+  })
+
+  let 调用AI生成 = async (): Promise<void> => {
+    一键生成按钮.设置加载中(true)
+    一键生成按钮.设置文本('AI 生成中...')
     try {
       let 配置结果 = await API管理器.请求postJson并处理错误('/api/project/style/ai-config-get', {})
       if (配置结果.config === null) {
@@ -149,32 +211,19 @@ export function 打开角色编辑弹窗(现有角色: 文风角色摘要 | null
       }
       let 灵感文本 = 灵感输入.获得值().trim()
       let 请求参数 =
-        模式 === '按当前参数'
-          ? { randomize: false, styleParams: 收集参数() }
-          : 灵感文本 !== ''
-            ? { randomize: false, inspiration: 灵感文本, certainty: 当前确定度 }
-            : { randomize: true, certainty: 当前确定度 }
+        灵感文本 !== ''
+          ? { randomize: false, inspiration: 灵感文本, certainty: 当前确定度 }
+          : { randomize: true, certainty: 当前确定度 }
       let 结果 = await API管理器.请求postJson并处理错误('/api/project/style/role-random-describe', 请求参数)
-      if (模式 === '灵感或随机') {
-        回填参数(结果.styleParams)
-      }
+      回填参数(结果.styleParams)
       名称输入.设置值(结果.suggestedName)
       简介输入.设置值(结果.description)
-      if (结果.previewExamples.length > 0 && 现有角色 === null) {
-        预览例句输入.设置值(结果.previewExamples.join('\n'))
-      }
-      成功提示(
-        模式 === '按当前参数'
-          ? '已按当前参数生成名称与简介'
-          : 灵感文本 !== ''
-            ? '已按灵感生成角色配置与预览例句'
-            : '已随机抽卡并完成 AI 一致性协调',
-      )
+      成功提示(灵感文本 !== '' ? '已按灵感生成角色配置与简介' : '已随机抽卡并完成 AI 一致性协调')
     } catch {
       // API管理器.请求postJson并处理错误 已自动弹出错误提示，避免重复弹窗
     } finally {
-      按钮.设置加载中(false)
-      按钮.设置文本(原文)
+      一键生成按钮.设置加载中(false)
+      一键生成按钮.设置文本('AI 一键生成')
     }
   }
 
@@ -182,15 +231,7 @@ export function 打开角色编辑弹窗(现有角色: 文风角色摘要 | null
     文本: 'AI 一键生成',
     尺寸: '紧凑',
     点击处理函数: async (): Promise<void> => {
-      await 调用AI生成(一键生成按钮, 'AI 一键生成', '灵感或随机')
-    },
-  })
-
-  let 归纳简介按钮 = new 普通按钮({
-    文本: '按当前参数生成名称与简介',
-    尺寸: '紧凑',
-    点击处理函数: async (): Promise<void> => {
-      await 调用AI生成(归纳简介按钮, '按当前参数生成名称与简介', '按当前参数')
+      await 调用AI生成()
     },
   })
 
@@ -250,11 +291,20 @@ export function 打开角色编辑弹窗(现有角色: 文风角色摘要 | null
       }),
       创建元素('div', {
         style: { display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '10px' },
-        children: [
-          创建元素('div', { style: { display: 'flex', justifyContent: 'flex-end' }, children: [归纳简介按钮] }),
-          ...分组节点列表,
-        ],
+        children: [...分组节点列表],
       }),
+    ],
+  })
+
+  let 预览例句容器 = 创建元素('div', {
+    style: { display: 'flex', flexDirection: 'column', gap: '8px' },
+    children: [
+      创建元素('div', {
+        style: { display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' },
+        children: [例句场景输入, 生成预览例句按钮],
+      }),
+      预览例句输入,
+      例句轨迹状态,
     ],
   })
 
@@ -262,7 +312,7 @@ export function 打开角色编辑弹窗(现有角色: 文风角色摘要 | null
     顶部操作栏,
     包裹字段('角色名称', 名称输入),
     包裹字段('角色简介（可手改）', 简介输入),
-    ...(现有角色 === null ? [包裹字段('预览例句（可选，每行一条，创建后可在右侧继续增删）', 预览例句输入)] : []),
+    ...(现有角色 === null ? [包裹字段('预览例句（手动触发真实工作台试写，每行一条）', 预览例句容器)] : []),
     高级参数折叠区,
   )
 

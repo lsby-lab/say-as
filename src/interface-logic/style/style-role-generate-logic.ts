@@ -27,18 +27,13 @@ import { 受控结构化AI调用, 格式化校验错误 } from './style-ai-call-
 import { 读取AI模型配置, 读取角色生成提示词 } from './style-role-logic'
 
 let 生成描述输出Schema = z
-  .object({
-    suggestedName: z.string().trim().min(1),
-    description: z.string().trim().min(1),
-    previewExamples: z.array(z.string().trim().min(1)).optional(),
-  })
+  .object({ suggestedName: z.string().trim().min(1), description: z.string().trim().min(1) })
   .strict()
 
 let 宽松角色生成输出Schema = z.object({
   suggestedName: z.string().trim().min(1),
   description: z.string().trim().min(1),
   styleParams: z.record(z.string(), z.unknown()),
-  previewExamples: z.array(z.string().trim().min(1)).optional(),
 })
 
 let 角色生成工具JSONSchema = ((): Record<string, unknown> => {
@@ -48,11 +43,6 @@ let 角色生成工具JSONSchema = ((): Record<string, unknown> => {
         .object({
           suggestedName: z.string().trim().min(1).describe('2-6字现代白话风格标签或外号'),
           description: z.string().trim().min(1).describe('30-80字大白话性格与说话习惯描述'),
-          previewExamples: z
-            .array(z.string().trim().min(1))
-            .min(1)
-            .max(2)
-            .describe('1-2句最能体现该角色说话口吻与节奏的预览例句'),
           styleParams: z
             .object({
               语域: 语域理论参数Schema.partial().optional(),
@@ -83,11 +73,6 @@ let 描述生成工具JSONSchema = ((): Record<string, unknown> => {
         .object({
           suggestedName: z.string().trim().min(1).describe('2-6字现代白话风格标签或外号'),
           description: z.string().trim().min(1).describe('30-80字大白话性格与说话习惯描述'),
-          previewExamples: z
-            .array(z.string().trim().min(1))
-            .min(1)
-            .max(2)
-            .describe('1-2句最能体现该角色说话口吻与节奏的预览例句'),
         })
         .strict(),
     ),
@@ -96,22 +81,31 @@ let 描述生成工具JSONSchema = ((): Record<string, unknown> => {
   return 副本
 })()
 
+let 合法行为集合 = new Set<string>(风格参数选项字典.行为.允许行为列表)
+let 合法卫星集合 = new Set<string>(风格参数选项字典.扩展.允许卫星类型)
+
 function 清理AI生成的风格参数(原始: unknown): Record<string, unknown> {
   if (typeof 原始 !== 'object' || 原始 === null || Array.isArray(原始)) return {}
   let 清理结果: Record<string, unknown> = {}
   for (let [理论键, 理论值] of Object.entries(原始)) {
     if (理论值 === null || 理论值 === undefined || 理论值 === '') continue
-    if (理论键 === '风格例句' && Array.isArray(理论值)) {
-      let 有效例句 = 理论值.filter((项): 项 is string => typeof 项 === 'string' && 项.trim() !== '')
-      if (有效例句.length > 0) 清理结果[理论键] = 有效例句
-      continue
-    }
+    if (理论键 === '风格例句') continue
     if (typeof 理论值 !== 'object' || Array.isArray(理论值)) continue
     let 子对象: Record<string, unknown> = {}
     for (let [字段键, 字段值] of Object.entries(理论值)) {
       if (字段值 === undefined || 字段值 === '') continue
       if (字段值 === null) {
         if (理论键 === '内容' && 字段键 === '闲笔数量区间') 子对象[字段键] = null
+        continue
+      }
+      if (理论键 === '行为' && 字段键 === '允许行为列表' && Array.isArray(字段值)) {
+        let 过滤后 = [...new Set(字段值.filter((项): 项 is string => typeof 项 === 'string' && 合法行为集合.has(项)))]
+        if (过滤后.length > 0) 子对象[字段键] = 过滤后
+        continue
+      }
+      if (理论键 === '扩展' && 字段键 === '允许卫星类型' && Array.isArray(字段值)) {
+        let 过滤后 = [...new Set(字段值.filter((项): 项 is string => typeof 项 === 'string' && 合法卫星集合.has(项)))]
+        if (过滤后.length > 0) 子对象[字段键] = 过滤后
         continue
       }
       子对象[字段键] = 字段值
@@ -155,7 +149,7 @@ export async function 生成随机或AI角色描述(
     styleParams?: 可选风格参数V3 | undefined
     certainty?: number | undefined
   },
-): Promise<{ styleParams: 可选风格参数V3; suggestedName: string; description: string; previewExamples: string[] }> {
+): Promise<{ styleParams: 可选风格参数V3; suggestedName: string; description: string }> {
   let ai配置 = await 读取AI模型配置(数据库, 用户id)
   if (ai配置 === null) {
     throw new Error('请先在「系统 -> AI 模型服务」中配置并保存模型连接信息')
@@ -200,16 +194,14 @@ export async function 生成随机或AI角色描述(
     let 用户提示段落: string[] = []
     if (灵感文本 !== '') {
       用户提示段落.push(`用户灵感描述：「${灵感文本}」`)
-      用户提示段落.push(
-        '请根据该灵感和上述确定度要求构思一套自洽的 styleParams、现代白话的风格标签名、白话简介，并写出 1~2 句最有代表性的说话预览例句（previewExamples）。',
-      )
+      用户提示段落.push('请根据该灵感和上述确定度要求构思一套自洽的 styleParams、现代白话的风格标签名以及白话简介。')
     } else {
       原始随机参数 = 生成随机风格参数(确定度)
       用户提示段落.push(
         `原始随机风格参数（已按确定度 ${String(Math.round(确定度 * 100))}% 稀疏抽样）：\n${JSON.stringify(原始随机参数, null, 2)}`,
       )
       用户提示段落.push(
-        '请先对这组随机参数做一致性分析：如果发现明显自相矛盾或难以成立的组合，请在 styleParams 中微调冲突字段（尽量保留原本的反差趣味，并维持相近的稀疏度）；然后基于最终参数生成现代白话的风格标签名、白话简介，以及 1~2 句说话预览例句（previewExamples）。',
+        '请先对这组随机参数做一致性分析：如果发现明显自相矛盾或难以成立的组合，请在 styleParams 中微调冲突字段（尽量保留原本的反差趣味，并维持相近的稀疏度）；然后基于最终参数生成现代白话的风格标签名和白话简介。',
       )
     }
     if (避重说明 !== '') 用户提示段落.push(避重说明)
@@ -218,7 +210,7 @@ export async function 生成随机或AI角色描述(
       基础提示,
       参数字典说明,
       '请调用 submit_result 工具（或在不支持工具时输出纯 JSON 对象）提交结果：',
-      '{"suggestedName":"2-6字现代白话风格标签或外号","description":"30-80字大白话性格与说话习惯描述","previewExamples":["例句1"],"styleParams":{...}}',
+      '{"suggestedName":"2-6字现代白话风格标签或外号","description":"30-80字大白话性格与说话习惯描述","styleParams":{...}}',
     ].join('\n')
 
     let 结果 = await 受控结构化AI调用({
@@ -245,25 +237,19 @@ export async function 生成随机或AI角色描述(
             suggestedName: 外层.data.suggestedName,
             description: 外层.data.description,
             styleParams: 参数校验.data,
-            previewExamples: 外层.data.previewExamples ?? [],
           },
         }
       },
     })
     let 合并前 = 原始随机参数 !== undefined ? 合并风格参数(原始随机参数, 结果.styleParams) : 结果.styleParams
     let 最终参数 = 修正生成后参数(合并前, 结果.styleParams)
-    return {
-      styleParams: 最终参数,
-      suggestedName: 结果.suggestedName,
-      description: 结果.description,
-      previewExamples: 结果.previewExamples,
-    }
+    return { styleParams: 最终参数, suggestedName: 结果.suggestedName, description: 结果.description }
   }
 
   let 目标参数 = 规范化可选风格参数(可选风格参数V3Schema.parse(输入.styleParams ?? {}))
   let 系统提示 = [
     基础提示,
-    '请调用 submit_result 工具（或在不支持工具时输出纯 JSON 对象）提交：{"suggestedName":"2-6字现代白话风格标签或外号","description":"30-80字大白话性格与说话习惯描述","previewExamples":["例句1"]}。',
+    '请调用 submit_result 工具（或在不支持工具时输出纯 JSON 对象）提交：{"suggestedName":"2-6字现代白话风格标签或外号","description":"30-80字大白话性格与说话习惯描述"}。',
   ].join('\n')
   let 用户提示段落 = [`风格参数：\n${JSON.stringify(目标参数, null, 2)}`]
   if (避重说明 !== '') 用户提示段落.push(避重说明)
@@ -285,10 +271,5 @@ export async function 生成随机或AI角色描述(
     },
   })
 
-  return {
-    styleParams: 目标参数,
-    suggestedName: 解析后.suggestedName,
-    description: 解析后.description,
-    previewExamples: 解析后.previewExamples ?? [],
-  }
+  return { styleParams: 目标参数, suggestedName: 解析后.suggestedName, description: 解析后.description }
 }
