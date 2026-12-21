@@ -51,7 +51,7 @@ export function 创建AI主导写作卡片(角色id: string, 角色名: string):
       }
 
       开始写作按钮.设置加载中(true)
-      开始写作按钮.设置文本('AI 自主写作中...')
+      开始写作按钮.设置文本('规划并写作中...')
       try {
         let kind = 题材选择.value as 'article' | 'rewrite' | 'dialogue'
         let 结果 = await API管理器.请求postJson并处理错误('/api/project/style/role-write', {
@@ -91,7 +91,7 @@ export function 创建AI主导写作卡片(角色id: string, 角色名: string):
             },
             children: [
               创建元素('summary', {
-                textContent: `查看 AI 自主工具调用轨迹（共 ${String(结果.trajectory.length)} 步）`,
+                textContent: `查看流水线执行过程（共 ${String(结果.trajectory.length)} 步）`,
                 style: { cursor: 'pointer', color: 'var(--次要文字颜色)', userSelect: 'none' },
               }),
               创建元素('div', {
@@ -137,7 +137,7 @@ export function 创建AI主导写作卡片(角色id: string, 角色名: string):
             children: [
               创建元素('h3', { textContent: 'AI 主导写作', style: { margin: '0', fontSize: '15px' } }),
               创建元素('span', {
-                textContent: '由模型自主调度语言学工具构建 IR 并成文（未设定参数将由模型临场决定）',
+                textContent: 'AI 先规划流水线与参数，再按计划写作（已设定的参数固定生效，留空的由 AI 决定）',
                 style: { fontSize: '12px', color: 'var(--次要文字颜色)' },
               }),
             ],

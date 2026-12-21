@@ -128,7 +128,7 @@ export function 打开角色编辑弹窗(现有角色: 文风角色摘要 | null
   }
 
   let 预览例句输入 = new 自动伸缩文本框({
-    占位符: '点击下方「工作台生成例句」按真实写作流程试写一条，或直接手动输入（每行一条，创建时自动保存）...',
+    占位符: '点击下方「生成例句」按真实写作流程试写一条，或直接手动输入（每行一条，创建时自动保存）...',
     值: '',
     最小高度: '68px',
     宿主样式: { width: '100%' },
@@ -156,7 +156,7 @@ export function 打开角色编辑弹窗(现有角色: 文风角色摘要 | null
   })
 
   let 生成预览例句按钮 = new 普通按钮({
-    文本: '工作台生成例句',
+    文本: '生成例句',
     尺寸: '紧凑',
     点击处理函数: async (): Promise<void> => {
       let name = 名称输入.获得值().trim()
@@ -166,10 +166,9 @@ export function 打开角色编辑弹窗(现有角色: 文风角色摘要 | null
         return
       }
       生成预览例句按钮.设置加载中(true)
-      生成预览例句按钮.设置文本('工作台写作中...')
+      生成预览例句按钮.设置文本('生成中...')
       例句轨迹状态.style.display = 'block'
-      例句轨迹状态.textContent =
-        '工作台运行中（模型需自主完成多轮工具调用与成文提交，耗时通常为数十秒，可在 F12 控制台查看 [say-as] 与 [ai-agent] 实时日志）...'
+      例句轨迹状态.textContent = '正在规划流水线并写作，通常需要十几秒到半分钟...'
       try {
         let 配置结果 = await API管理器.请求postJson并处理错误('/api/project/style/ai-config-get', {})
         if (配置结果.config === null) {
@@ -186,16 +185,14 @@ export function 打开角色编辑弹窗(现有角色: 文风角色摘要 | null
         console.info('[say-as][example-ai-generate] 收到新建草稿例句结果', 结果)
         let 当前文本 = 预览例句输入.获得值().trim()
         预览例句输入.设置值(当前文本 !== '' ? `${当前文本}\n${结果.content}` : 结果.content)
-        例句轨迹状态.textContent = `耗时 ${(结果.elapsedMs / 1000).toFixed(1)}s，轨迹（${String(结果.trajectory.length)} 步）：${结果.trajectory.join(' -> ')}`
-        成功提示(
-          `工作台生成完成（耗时 ${(结果.elapsedMs / 1000).toFixed(1)}s，共 ${String(结果.trajectory.length)} 步）`,
-        )
+        例句轨迹状态.textContent = `耗时 ${(结果.elapsedMs / 1000).toFixed(1)}s，过程（${String(结果.trajectory.length)} 步）：${结果.trajectory.join(' -> ')}`
+        成功提示(`例句生成完成（耗时 ${(结果.elapsedMs / 1000).toFixed(1)}s，共 ${String(结果.trajectory.length)} 步）`)
       } catch (错误) {
         console.error('[say-as][example-ai-generate] 新建草稿例句请求失败', 错误)
         例句轨迹状态.textContent = `生成失败：${错误 instanceof Error ? 错误.message : String(错误)}`
       } finally {
         生成预览例句按钮.设置加载中(false)
-        生成预览例句按钮.设置文本('工作台生成例句')
+        生成预览例句按钮.设置文本('生成例句')
       }
     },
   })
@@ -312,7 +309,7 @@ export function 打开角色编辑弹窗(现有角色: 文风角色摘要 | null
     顶部操作栏,
     包裹字段('角色名称', 名称输入),
     包裹字段('角色简介（可手改）', 简介输入),
-    ...(现有角色 === null ? [包裹字段('预览例句（手动触发真实工作台试写，每行一条）', 预览例句容器)] : []),
+    ...(现有角色 === null ? [包裹字段('预览例句（按真实写作流程试写，每行一条）', 预览例句容器)] : []),
     高级参数折叠区,
   )
 

@@ -36,8 +36,7 @@ export function 打开添加例句弹窗(角色: 文风角色摘要, 完成回�
       生成按钮.设置加载中(true)
       生成按钮.设置文本('生成中...')
       例句轨迹状态.style.display = 'block'
-      例句轨迹状态.textContent =
-        '工作台运行中（模型需自主完成多轮工具调用与成文提交，耗时通常为数十秒，可在 F12 控制台查看 [say-as] 与 [ai-agent] 实时日志）...'
+      例句轨迹状态.textContent = '正在规划流水线并写作，通常需要十几秒到半分钟...'
       try {
         let 配置结果 = await API管理器.请求postJson并处理错误('/api/project/style/ai-config-get', {})
         if (配置结果.config === null) {
@@ -49,9 +48,9 @@ export function 打开添加例句弹窗(角色: 文风角色摘要, 完成回�
         let 结果 = await API管理器.请求postJson并处理错误('/api/project/style/example-ai-generate', { roleId: 角色.id })
         console.info('[say-as][example-ai-generate] 收到已有角色例句结果', 结果)
         例句输入.设置值(结果.content)
-        例句轨迹状态.textContent = `耗时 ${(结果.elapsedMs / 1000).toFixed(1)}s，轨迹（${String(结果.trajectory.length)} 步）：${结果.trajectory.join(' -> ')}`
+        例句轨迹状态.textContent = `耗时 ${(结果.elapsedMs / 1000).toFixed(1)}s，过程（${String(结果.trajectory.length)} 步）：${结果.trajectory.join(' -> ')}`
         成功提示(
-          `已通过工作台生成参考例句（耗时 ${(结果.elapsedMs / 1000).toFixed(1)}s，共 ${String(结果.trajectory.length)} 步），可继续手动修改`,
+          `已生成参考例句（耗时 ${(结果.elapsedMs / 1000).toFixed(1)}s，共 ${String(结果.trajectory.length)} 步），可继续手动修改`,
         )
       } catch (错误) {
         console.error('[say-as][example-ai-generate] 已有角色例句请求失败', 错误)

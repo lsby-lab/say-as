@@ -65,8 +65,8 @@ importers:
         specifier: ^0.3.2
         version: 0.3.2(@types/node@25.0.6)(lightningcss@1.33.0)
       '@lsby/writing-style-benchmark-ir-pipeline':
-        specifier: 0.7.2
-        version: 0.7.2(ws@8.18.3)
+        specifier: 0.8.0
+        version: 0.8.0(ws@8.18.3)
       '@modelcontextprotocol/sdk':
         specifier: 1.20.0
         version: 1.20.0
@@ -1354,10 +1354,6 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@lsby/ai-agent@0.3.1':
-    resolution: {integrity: sha512-yOONVs3DQCkxjtax+VfUOJb+daSe5XTTfrJOjCmT1s8Ywu5F8P0UQlzDKv8zOEScXR/cS6Wos7cHjfey/TjZSw==}
-    engines: {node: '>=20'}
-
   '@lsby/ai-call@0.2.0':
     resolution: {integrity: sha512-60Vo7N88aXMrrOrQjgoiiRol7XeWX2zwarBmTfIQbebDuNTMn0rmKR+Nm9QzvwBV1wXgTv7xB5hGADGRl6y2rg==}
     engines: {node: '>=20'}
@@ -1428,8 +1424,8 @@ packages:
     resolution: {integrity: sha512-+fe1bdg0IenaZGbwzb+OhWiaoRBDydIDEi8hlzK08Bh3koWITnm1Lao4Niafzq5ipt29TOSTtfAAkrZEJOXVGA==}
     hasBin: true
 
-  '@lsby/writing-style-benchmark-ir-pipeline@0.7.2':
-    resolution: {integrity: sha512-/Ba4O5Q/ouzWkHaY9mUaYAOxUWFnfzumRwL3GHsR0udd3C0NtJH6pqVY4QOo6ho7yKEXkbI1ST/MROwD8XelcQ==}
+  '@lsby/writing-style-benchmark-ir-pipeline@0.8.0':
+    resolution: {integrity: sha512-2wtZ6ymX/1TSVV7w/60gMBtKw5axtYcgWearqWsX2+OMRxOztqhzOvHVL6NKJLXJvpuB69pvwIkzeC2+1NvcCg==}
     hasBin: true
 
   '@malept/cross-spawn-promise@2.0.0':
@@ -2723,7 +2719,7 @@ packages:
     engines: {node: 20 || >=22}
 
   braces@3.0.3:
-    resolution: {integrity: sha512-yQbXgO/OSZVD2IsiLlro+7Hf6Q18EJrKSEsdoMzKePKXct3gvD8oLcOQdIzGupr5Fj+EDe8gO/lxc1BzfMpxvA==, tarball: https://registry.npmjs.org/braces/-/braces-3.0.3.tgz}
+    resolution: {integrity: sha512-yQbXgO/OSZVD2IsiLlro+7Hf6Q18EJrKSEsdoMzKePKXct3gvD8oLcOQdIzGupr5Fj+EDe8gO/lxc1BzfMpxvA==}
     engines: {node: '>=8'}
 
   browserslist@4.26.0:
@@ -7386,15 +7382,6 @@ snapshots:
   '@lmdb/lmdb-win32-x64@2.8.5':
     optional: true
 
-  '@lsby/ai-agent@0.3.1(ws@8.18.3)':
-    dependencies:
-      '@lsby/ai-call': 0.2.0(openai@5.23.2(ws@8.18.3)(zod@4.6.7(patch_hash=d7dbc7wt624knkkztcqo6xmora)))
-      jsonrepair: 3.15.0
-      openai: 5.23.2(ws@8.18.3)(zod@4.6.7(patch_hash=d7dbc7wt624knkkztcqo6xmora))
-      zod: 4.6.7(patch_hash=d7dbc7wt624knkkztcqo6xmora)
-    transitivePeerDependencies:
-      - ws
-
   '@lsby/ai-call@0.2.0(openai@5.23.2(ws@8.18.3)(zod@4.6.7(patch_hash=d7dbc7wt624knkkztcqo6xmora)))':
     dependencies:
       jsonrepair: 3.15.0
@@ -7577,9 +7564,8 @@ snapshots:
       - supports-color
       - terser
 
-  '@lsby/writing-style-benchmark-ir-pipeline@0.7.2(ws@8.18.3)':
+  '@lsby/writing-style-benchmark-ir-pipeline@0.8.0(ws@8.18.3)':
     dependencies:
-      '@lsby/ai-agent': 0.3.1(ws@8.18.3)
       '@modelcontextprotocol/server': 2.4.0
       jsonrepair: 3.15.0
       openai: 5.23.2(ws@8.18.3)(zod@4.6.7(patch_hash=d7dbc7wt624knkkztcqo6xmora))

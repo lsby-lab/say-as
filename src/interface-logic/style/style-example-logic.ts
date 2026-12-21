@@ -1,6 +1,6 @@
-import { 模型主导写作运行器 } from '@lsby/writing-style-benchmark-ir-pipeline'
+import { 规划写作运行器 } from '@lsby/writing-style-benchmark-ir-pipeline'
 import { Kysely } from 'kysely'
-import { 拼接例句参考任务, 构建IR理论参数集 } from '../../model/style/runtime/random-style'
+import { 构建IR理论参数集 } from '../../model/style/runtime/random-style'
 import type { 可选风格参数V3, 角色例句 } from '../../model/style/style-role-contract'
 import type { DB } from '../../types/db'
 import { 解析风格参数JSON, 读取AI模型配置 } from './style-role-logic'
@@ -86,7 +86,7 @@ let 默认例句任务 =
   '请以该角色的身份，在日常情境下自然说出一句 30-100 字左右的话或吐槽，体现人物性格与口吻（只输出角色说的话，不要加引号、角色名前缀或解释）。'
 
 /**
- * 通过 ir-pipeline 的「模型主导写作运行器」为已有角色或新建草稿生成一条真实遵循语言学约束的参考例句。
+ * 为已有角色或新建草稿生成一条参考例句，与正式写作使用同一条流水线，因此能反映该角色的实际写作效果。
  */
 export async function AI生成角色例句(
   数据库: Kysely<DB>,
@@ -132,33 +132,33 @@ export async function AI生成角色例句(
     throw new Error('缺少 roleId 或 draft 参数')
   }
 
-  let 原始任务 = 输入.task !== undefined && 输入.task.trim() !== '' ? 输入.task.trim() : 默认例句任务
-  let 最终任务 = 拼接例句参考任务(原始任务, 参考例句)
-  console.info('[say-as][example-ai-generate] 开始运行工作台例句生成', {
+  let 写作任务 = 输入.task !== undefined && 输入.task.trim() !== '' ? 输入.task.trim() : 默认例句任务
+  console.info('[say-as][example-ai-generate] 开始生成例句', {
     模式: 输入.roleId !== undefined ? '已有角色' : '新建草稿',
     角色名: 名称,
     模型: ai配置.modelName,
     baseUrl: ai配置.baseUrl,
     参考例句数: 参考例句.length,
-    任务长度: 最终任务.length,
+    任务长度: 写作任务.length,
   })
-  let 运行器 = new 模型主导写作运行器({ baseUrl: ai配置.baseUrl, apiKey: ai配置.apiKey, model: ai配置.modelName })
+  let 运行器 = new 规划写作运行器({ baseUrl: ai配置.baseUrl, apiKey: ai配置.apiKey, model: ai配置.modelName })
   try {
     let 结果 = await 运行器.运行({
-      写作任务: 最终任务,
+      写作任务,
+      参考例句,
       题目类型: 'dialogue',
       人设: { 名称, 描述 },
       理论: 构建IR理论参数集(风格参数),
       成文排版: { 输出标题: false, 段落分隔符: '\n' },
     })
-    console.info('[say-as][example-ai-generate] 工作台例句生成完成', {
+    console.info('[say-as][example-ai-generate] 例句生成完成', {
       耗时ms: 结果.总耗时毫秒,
       步数: 结果.操作轨迹.length,
       操作轨迹: 结果.操作轨迹,
     })
     return { content: 结果.正文.trim(), trajectory: [...结果.操作轨迹], elapsedMs: 结果.总耗时毫秒 }
   } catch (错误) {
-    console.error('[say-as][example-ai-generate] 工作台例句生成失败:', 错误)
+    console.error('[say-as][example-ai-generate] 例句生成失败:', 错误)
     throw 错误
   }
 }

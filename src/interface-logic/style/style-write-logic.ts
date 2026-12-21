@@ -1,13 +1,14 @@
-import { 模型主导写作运行器, type 题目类型 } from '@lsby/writing-style-benchmark-ir-pipeline'
+import { 规划写作运行器, type 题目类型 } from '@lsby/writing-style-benchmark-ir-pipeline'
 import { Kysely } from 'kysely'
-import { 合并风格参数, 拼接例句参考任务, 构建IR理论参数集 } from '../../model/style/runtime/random-style'
+import { 合并风格参数, 构建IR理论参数集 } from '../../model/style/runtime/random-style'
 import type { 可选风格参数V3 } from '../../model/style/style-role-contract'
 import type { DB } from '../../types/db'
 import { 随机抽取角色例句 } from './style-example-logic'
 import { 获取文风角色详情, 读取AI模型配置 } from './style-role-logic'
 
 /**
- * 在应用端内直接用用户配置的模型运行 ir-pipeline 0.7.0 的「模型主导写作运行器」。
+ * 用用户配置的模型先规划流水线与参数，再按计划写作。
+ * 角色参数原样生效，角色例句只参与规划，不会进入成文步骤。
  */
 export async function 执行AI主导写作(
   数据库: Kysely<DB>,
@@ -44,9 +45,10 @@ export async function 执行AI主导写作(
       ? 合并风格参数(详情.角色.styleParams, 输入.overrideStyleParams)
       : 详情.角色.styleParams
 
-  let 运行器 = new 模型主导写作运行器({ baseUrl: ai配置.baseUrl, apiKey: ai配置.apiKey, model: ai配置.modelName })
+  let 运行器 = new 规划写作运行器({ baseUrl: ai配置.baseUrl, apiKey: ai配置.apiKey, model: ai配置.modelName })
   let 结果 = await 运行器.运行({
-    写作任务: 拼接例句参考任务(输入.task, 抽样例句),
+    写作任务: 输入.task,
+    参考例句: 抽样例句,
     题目类型: 输入.kind,
     人设: { 名称: 详情.角色.name, 描述: 详情.角色.description },
     理论: 构建IR理论参数集(合并参数),

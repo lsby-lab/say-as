@@ -15,12 +15,7 @@ import {
 } from '@lsby/writing-style-benchmark-ir-pipeline'
 import { z } from 'zod'
 import { 全局资源 } from '../../global/global'
-import {
-  合并风格参数,
-  拼接例句参考任务,
-  构建IR理论参数集,
-  生成随机风格参数,
-} from '../../model/style/runtime/random-style'
+import { 合并风格参数, 构建IR理论参数集, 生成随机风格参数 } from '../../model/style/runtime/random-style'
 import { 随机抽取角色例句 } from './style-example-logic'
 import { 列出文风角色, 创建文风角色, 删除文风角色, 按角色名查找文风角色, 更新文风角色 } from './style-role-logic'
 
@@ -294,11 +289,10 @@ export async function 执行文风MCP工具(
       let 抽样例句 = await 随机抽取角色例句(数据库, 用户id, 角色.id, 3)
       let 合并参数 = 参数.style !== undefined ? 合并风格参数(角色.styleParams, 参数.style) : 角色.styleParams
       let 理论约束 = 构建IR理论参数集(合并参数)
-      let 写作任务 = 拼接例句参考任务(参数.task, 抽样例句)
 
       let sessionId = globalThis.crypto.randomUUID()
       let 工作台 = new 写作IR工作台({
-        写作任务,
+        写作任务: 参数.task,
         题目类型: 参数.kind,
         人设: { 名称: 角色.name, 描述: 角色.description },
         理论: 理论约束,
@@ -313,11 +307,11 @@ export async function 执行文风MCP工具(
             text: JSON.stringify({
               sessionId,
               role: { name: 角色.name, description: 角色.description },
-              sampledExamplesCount: 抽样例句.length,
+              参考例句: 抽样例句,
               当前IR状态: 工作台.获得IR就绪状态(),
               有效理论约束: 提取有效理论约束(理论约束),
               instruction:
-                '写作会话已创建。请先调用 set_content 与 plan_discourse 构建最简可渲染 IR，随后自由选择需要的理论工具增量优化（严格遵守有效理论约束，未约束维度由你自主决定），满意后调用 compile_render_manifest 与 submit_article 交付。',
+                '写作会话已创建。参考例句只用于判断角色的说话方式并据此决定理论参数，不要把例句的内容或原句写进正文。请先调用 set_content 与 plan_discourse 构建最简可渲染 IR，随后自由选择需要的理论工具增量优化（严格遵守有效理论约束，未约束维度由你自主决定），满意后调用 compile_render_manifest 与 submit_article 交付。',
             }),
           },
         ],
