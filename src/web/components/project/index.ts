@@ -4,10 +4,10 @@ import { 创建元素 } from '../../global/tools/create-element'
 import { 纵向tab组件 } from '../general/tabs/tabs-vertical'
 import { 等待登录校验完成 } from '../process/login-check'
 import { MCP接入面板组件 } from './style-mcp-panel'
-import { 文风工作台组件 } from './style-workbench'
 import { 检查并显示首次使用须知 } from './system/notice-dialog'
 import { 检查并提示清理旧版本, 检查并首次弹窗提示更新 } from './system/offline-notice'
 import { 系统设置面板组件 } from './system/system-panel'
+import { 写作工作台组件 } from './writing-workbench'
 
 type 发出事件类型 = {}
 type 监听事件类型 = {}
@@ -32,7 +32,7 @@ export class 首页组件 extends 组件基类<发出事件类型, 监听事件�
     宿主样式.boxSizing = 'border-box'
 
     let 标签页 = new 纵向tab组件({ 路由键: 'tab', 侧栏宽度: '132px', 侧栏内边距: '14px 10px' })
-    标签页.添加标签页({ 标签: '文风工作台', 标识: 'workbench' }, new 文风工作台组件())
+    标签页.添加标签页({ 标签: '写作任务', 标识: 'workbench' }, new 写作工作台组件())
     标签页.添加标签页({ 标签: 'MCP 接入', 标识: 'mcp-relay' }, new MCP接入面板组件())
     标签页.添加标签页({ 标签: '系统', 标识: 'system' }, new 系统设置面板组件())
 

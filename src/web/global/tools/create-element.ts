@@ -76,6 +76,17 @@ export function 创建元素<K extends keyof HTMLElementTagNameMap>(
   return 元素
 }
 
+export function 创建SVG元素<K extends keyof SVGElementTagNameMap>(
+  标签: K,
+  属性: Record<string, string | number> = {},
+  子元素: SVGElement[] = [],
+): SVGElementTagNameMap[K] {
+  let 元素 = document.createElementNS('http://www.w3.org/2000/svg', 标签)
+  for (let [键, 值] of Object.entries(属性)) 元素.setAttribute(键, String(值))
+  元素.append(...子元素)
+  return 元素
+}
+
 export function 应用宿主样式(样式对象: CSSStyleDeclaration, 样式?: 增强样式类型): void {
   if (样式 !== undefined) {
     for (let 键 of Object.keys(样式)) {

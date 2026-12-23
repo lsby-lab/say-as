@@ -3,8 +3,8 @@ import { 创建元素, 应用样式 } from '../../../global/tools/create-element
 import { 增强样式类型 } from '../../../global/types/style'
 import { 创建图标, 图标名称 } from '../../general/base/icon'
 import { 应用项栏组件 } from '../general/app-header'
+import { 流程演示组件 } from './flow-demo'
 import { 创建落地页页脚 } from './landing-footer'
-import { 文风演示组件 } from './style-demo'
 
 type 发出事件类型 = {}
 type 监听事件类型 = {}
@@ -176,17 +176,17 @@ let 特性列表: { 图标: 图标名称; 标题: string; 描述: string }[] = [
   {
     图标: 'menu',
     标题: '语义语用流水线',
-    描述: '先将表达抽离为形式语义意图，再按语用学规则逐层套上关系、态度、裁剪与韵律约束，最后交由 AI 还原成自然文本。',
+    描述: '先想清楚内容和讲述顺序，再逐层决定每个人的关系、态度、用词与停顿，最后才写成正文。',
   },
   {
     图标: 'plus',
-    标题: '一句灵感或盲盒抽卡',
-    描述: '输入一句人设灵感即可生成整套协调配置，也可随机抽卡时由 AI 自动做一致性分析微调，产出各种不同的角色。',
+    标题: '按你的话临场规划',
+    描述: '新写、改稿、仿写或就稿件提问，直接说就行。AI 自己决定要走哪些步骤，流程图和进度实时可见。',
   },
   {
     图标: 'copy',
-    标题: 'MCP 逆托管流水线',
-    描述: '通过标准 MCP 服务把角色能力接入任意外部智能体，写作过程由智能体自身按多阶段流水线完成。',
+    标题: 'MCP 接入智能体',
+    描述: '通过标准 MCP 服务接入外部智能体。智能体发起的写作任务会实时出现在工作台，还能接着提意见修改。',
   },
 ]
 
@@ -228,7 +228,7 @@ export class 落地页组件 extends 组件基类<发出事件类型, 监听事�
       textDecoration: 'none',
     }
     let 演示链接 = 创建元素('a', {
-      textContent: '效果对比',
+      textContent: '示例',
       style: 导航链接样式,
       onclick: (): void => this.滚动到区域(this.演示区容器),
     })
@@ -293,7 +293,7 @@ export class 落地页组件 extends 组件基类<发出事件类型, 监听事�
     )
 
     let 演示按钮 = 创建元素('a', {
-      textContent: '查看效果对比',
+      textContent: '查看示例',
       onclick: (): void => this.滚动到区域(this.演示区容器),
       style: {
         height: '52px',
@@ -331,7 +331,7 @@ export class 落地页组件 extends 组件基类<发出事件类型, 监听事�
           style: 样式集.描述,
           className: 'hero-desc',
           textContent:
-            'AI 腔让人疲惫，是因为千万人共用着同一种默认性格与语调。Say As 用形式语义学和语用学为 AI 定制千人千面。',
+            'AI 腔让人疲惫，是因为千万人共用着同一种默认性格与语调。Say As 用形式语义学和语用学，让不同的人说出不一样的话。',
         }),
         创建元素('div', {
           style: { display: 'flex', gap: '16px' },
@@ -385,7 +385,7 @@ export class 落地页组件 extends 组件基类<发出事件类型, 监听事�
         }),
         创建元素('p', {
           style: { fontSize: '17px', color: 'var(--次要文字颜色)', margin: '0 0 40px 0', maxWidth: '600px' },
-          textContent: '配置模型后即可生成角色，并接入 MCP 查看多阶段流水线的生成结果。',
+          textContent: '接上你的智能体，说一句要求，看着它一步步规划、写成正文。',
         }),
         行动按钮,
       ],
@@ -396,7 +396,7 @@ export class 落地页组件 extends 组件基类<发出事件类型, 监听事�
     this.演示区容器 = 创建元素('section', {
       style: { ...样式集.预览容器, animationDelay: '0.2s', scrollMarginTop: '24px' },
       className: 'animate-fade-in preview-container',
-      children: 创建元素('div', { style: 样式集.预览框, className: 'preview-box', children: new 文风演示组件() }),
+      children: 创建元素('div', { style: 样式集.预览框, className: 'preview-box', children: new 流程演示组件() }),
     })
 
     this.特性区容器 = 创建元素('section', {

@@ -1,5 +1,4 @@
 import { 获得环境变量 } from '../../../../global/env/env'
-import { 默认角色生成提示词 } from '../../../../model/style/style-role-contract'
 import { 组件基类 } from '../../../base/base'
 import { API管理器 } from '../../../global/manager/api-manager'
 import { 显示对话框, 显示确认对话框 } from '../../../global/manager/dialog-manager'
@@ -12,7 +11,6 @@ import { 卡片组件 } from '../../general/base/card'
 import { 表单 } from '../../general/form/form'
 import { 复选框 } from '../../general/form/form-checkbox'
 import { 单选框组 } from '../../general/form/form-radio-group'
-import { 自动伸缩文本框 } from '../../general/form/form-textarea'
 
 type 设置事件 = {}
 type 监听设置事件 = {}
@@ -66,7 +64,6 @@ export class 用户设置组件 extends 组件基类<设置事件, 监听设置�
     this.用户配置表单 = this.创建用户配置表单()
     容器.append(new 卡片组件({ 标题: '用户配置', 操作区: 用户保存按钮, 内容: this.用户配置表单 }))
 
-    容器.append(await this.构建提示词设置卡片())
     容器.append(await this.构建离线版本卡片())
 
     if (this.用户信息.is_admin) {
@@ -157,56 +154,6 @@ export class 用户设置组件 extends 组件基类<设置事件, 监听设置�
     let 数据 = this.用户配置表单.获得数据()
     await 主题管理器.设置主题(数据.theme)
     成功提示('用户配置保存成功')
-  }
-
-  private async 构建提示词设置卡片(): Promise<卡片组件> {
-    let 初始提示词 = 默认角色生成提示词
-    try {
-      let 响应 = await API管理器.请求postJson并处理错误('/api/project/style/role-prompt-get', {})
-      初始提示词 = 响应.prompt
-    } catch {
-      // 获取失败时展示默认提示词
-    }
-
-    let 文本框 = new 自动伸缩文本框({
-      占位符: 默认角色生成提示词,
-      值: 初始提示词,
-      最小高度: '96px',
-      宿主样式: { width: '100%' },
-    })
-
-    let 恢复按钮 = new 普通按钮({
-      文本: '恢复默认',
-      点击处理函数: (): void => {
-        文本框.设置值(默认角色生成提示词)
-        成功提示('已恢复默认提示词（点击保存后生效）')
-      },
-    })
-
-    let 保存按钮 = new 主要按钮({
-      文本: '保存提示词',
-      点击处理函数: async (): Promise<void> => {
-        await API管理器.请求postJson并处理错误('/api/project/style/role-prompt-save', { prompt: 文本框.获得值() })
-        成功提示('角色生成提示词已保存')
-      },
-    })
-
-    let 说明 = 创建元素('div', {
-      textContent: '用于新建/编辑角色时让 AI 根据风格参数生成角色名称与简介。留空保存则使用内置默认提示词。',
-      style: { fontSize: 'var(--字号-小)', color: 'var(--次要文字颜色)' },
-    })
-
-    let 内容 = 创建元素('div', {
-      style: { display: 'flex', flexDirection: 'column', gap: 'var(--间距-2)' },
-      children: [说明, 文本框],
-    })
-
-    let 操作区 = 创建元素('div', {
-      style: { display: 'flex', gap: 'var(--间距-2)', flexWrap: 'wrap' },
-      children: [恢复按钮, 保存按钮],
-    })
-
-    return new 卡片组件({ 标题: '角色生成提示词', 操作区, 内容 })
   }
 
   private async 构建离线版本卡片(): Promise<卡片组件> {

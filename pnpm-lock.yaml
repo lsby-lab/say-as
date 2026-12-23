@@ -40,9 +40,6 @@ importers:
       '@capacitor/dialog':
         specifier: ^7.0.2
         version: 7.0.2(@capacitor/core@7.4.3)
-      '@lsby/ai-call':
-        specifier: ^0.2.0
-        version: 0.2.0(openai@5.23.2(ws@8.18.3)(zod@4.6.7(patch_hash=d7dbc7wt624knkkztcqo6xmora)))
       '@lsby/net-core':
         specifier: ^0.15.0
         version: 0.15.0(@lsby/ts-fp-data@0.2.7)(@lsby/ts-log@0.3.2(@types/node@25.0.6)(lightningcss@1.33.0))(@types/express@5.0.6)(express@5.2.1)(typescript@5.9.3)(zod@4.6.7(patch_hash=d7dbc7wt624knkkztcqo6xmora))
@@ -65,8 +62,8 @@ importers:
         specifier: ^0.3.2
         version: 0.3.2(@types/node@25.0.6)(lightningcss@1.33.0)
       '@lsby/writing-style-benchmark-ir-pipeline':
-        specifier: 0.8.0
-        version: 0.8.0(ws@8.18.3)
+        specifier: 0.9.2
+        version: 0.9.2(ws@8.18.3)
       '@modelcontextprotocol/sdk':
         specifier: 1.20.0
         version: 1.20.0
@@ -106,9 +103,6 @@ importers:
       open:
         specifier: ^11.0.0
         version: 11.0.0
-      openai:
-        specifier: 5.23.2
-        version: 5.23.2(ws@8.18.3)(zod@4.6.7(patch_hash=d7dbc7wt624knkkztcqo6xmora))
       zod:
         specifier: 4.6.7
         version: 4.6.7(patch_hash=d7dbc7wt624knkkztcqo6xmora)
@@ -1354,8 +1348,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@lsby/ai-call@0.2.0':
-    resolution: {integrity: sha512-60Vo7N88aXMrrOrQjgoiiRol7XeWX2zwarBmTfIQbebDuNTMn0rmKR+Nm9QzvwBV1wXgTv7xB5hGADGRl6y2rg==}
+  '@lsby/ai-call@0.2.2':
+    resolution: {integrity: sha512-xcKgUZWjK3c8C0jJXvD2q9so5cPLSnd0dNjN6wPNQ6hyQEpskYYdHMU/HgOOPkOCafA4YRZrs/SDrqHFDcG+0A==}
     engines: {node: '>=20'}
     peerDependencies:
       openai: 5.23.2
@@ -1424,9 +1418,8 @@ packages:
     resolution: {integrity: sha512-+fe1bdg0IenaZGbwzb+OhWiaoRBDydIDEi8hlzK08Bh3koWITnm1Lao4Niafzq5ipt29TOSTtfAAkrZEJOXVGA==}
     hasBin: true
 
-  '@lsby/writing-style-benchmark-ir-pipeline@0.8.0':
-    resolution: {integrity: sha512-2wtZ6ymX/1TSVV7w/60gMBtKw5axtYcgWearqWsX2+OMRxOztqhzOvHVL6NKJLXJvpuB69pvwIkzeC2+1NvcCg==}
-    hasBin: true
+  '@lsby/writing-style-benchmark-ir-pipeline@0.9.2':
+    resolution: {integrity: sha512-nm6/BrJwkK8XD7P0UZGeGys26pEHFCYBvZpXp3w3d84noERaLLUEJIL4eYdsPHRfgzQ8CKuGwDccbWm2ptmfTg==}
 
   '@malept/cross-spawn-promise@2.0.0':
     resolution: {integrity: sha512-1DpKU0Z5ThltBwjNySMC14g0CkbyhCaz9FkhxqNsZI6uAPJXFS8cMXlBKo26FJ8ZuW6S9GCMcR9IO5k2X5/9Fg==}
@@ -7382,7 +7375,7 @@ snapshots:
   '@lmdb/lmdb-win32-x64@2.8.5':
     optional: true
 
-  '@lsby/ai-call@0.2.0(openai@5.23.2(ws@8.18.3)(zod@4.6.7(patch_hash=d7dbc7wt624knkkztcqo6xmora)))':
+  '@lsby/ai-call@0.2.2(openai@5.23.2(ws@8.18.3)(zod@4.6.7(patch_hash=d7dbc7wt624knkkztcqo6xmora)))':
     dependencies:
       jsonrepair: 3.15.0
       openai: 5.23.2(ws@8.18.3)(zod@4.6.7(patch_hash=d7dbc7wt624knkkztcqo6xmora))
@@ -7564,10 +7557,9 @@ snapshots:
       - supports-color
       - terser
 
-  '@lsby/writing-style-benchmark-ir-pipeline@0.8.0(ws@8.18.3)':
+  '@lsby/writing-style-benchmark-ir-pipeline@0.9.2(ws@8.18.3)':
     dependencies:
-      '@modelcontextprotocol/server': 2.4.0
-      jsonrepair: 3.15.0
+      '@lsby/ai-call': 0.2.2(openai@5.23.2(ws@8.18.3)(zod@4.6.7(patch_hash=d7dbc7wt624knkkztcqo6xmora)))
       openai: 5.23.2(ws@8.18.3)(zod@4.6.7(patch_hash=d7dbc7wt624knkkztcqo6xmora))
       zod: 4.6.7(patch_hash=d7dbc7wt624knkkztcqo6xmora)
     transitivePeerDependencies:

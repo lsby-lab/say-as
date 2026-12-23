@@ -31,7 +31,6 @@ model user_config {
   user    user   @relation(fields: [user_id], references: [id], onUpdate: Restrict, onDelete: Restrict)
 
   theme       String // 主题颜色: 系统 | 亮色 | 暗色
-  role_prompt String @default("") // 自定义生成角色名称与简介的提示词
 }
 
 // 用户
@@ -44,12 +43,11 @@ model user {
   is_admin Boolean // 是管理员
 
   user_config        user_config?
-  style_roles        style_role[]
-  ai_provider_config ai_provider_config?
+  writing_tasks      writing_task[]
 }
 
-// 文风角色
-model style_role {
+// 写作任务
+model writing_task {
   id         String   @id
   created_at DateTime @default(now())
   updated_at DateTime
@@ -57,38 +55,14 @@ model style_role {
   user_id String
   user    user   @relation(fields: [user_id], references: [id], onUpdate: Restrict, onDelete: Restrict)
 
-  name         String // 角色名称
-  description  String // 角色描述(由 AI 根据风格参数生成)
-  style_params String // 风格参数 JSON (可选风格参数配置)
+  request          String // 用户对写作任务的原话
+  previous_task_id String? // 接着修改的那次任务的 id
+  status           String // 运行中 | 成功 | 失败 | 已中断
+  flow             String? // 流程图与每一步进度 JSON, 规划完成前为空
+  text             String? // 成稿正文
+  final_ir         String? // 与正文对应的中间表示 JSON, 供继续修改时使用
+  error            String? // 失败或中断的原因
+  elapsed_ms       Int? // 总耗时毫秒, 结束后才有
 
-  style_examples style_example[]
-
-  @@unique([user_id, name])
-}
-
-// 角色例句
-model style_example {
-  id         String   @id
-  created_at DateTime @default(now())
-
-  user_id String
-  role_id String
-  role    style_role @relation(fields: [role_id], references: [id], onUpdate: Restrict, onDelete: Cascade)
-
-  content String // 例句文本
-}
-
-// 用户 AI 模型配置
-model ai_provider_config {
-  id         String   @id
-  created_at DateTime @default(now())
-  updated_at DateTime
-
-  user_id String @unique
-  user    user   @relation(fields: [user_id], references: [id], onUpdate: Restrict, onDelete: Restrict)
-
-  base_url           String // OpenAI 兼容接口地址
-  api_key            String // API Key
-  model_name         String // 模型名称
-  supports_tool_call Boolean @default(true) // 是否支持函数调用
+  @@index([user_id, created_at])
 }

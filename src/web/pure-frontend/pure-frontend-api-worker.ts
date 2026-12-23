@@ -27,6 +27,7 @@ import {
   读取自身版本,
 } from './upgrade-verify'
 import { 校验Worker生命周期 } from './verify-worker-lifecycle'
+import { 接入浏览器写作任务 } from './writing-task-browser'
 
 declare let self: DedicatedWorkerGlobalScope
 
@@ -83,6 +84,8 @@ function 数据库已切换响应(id: number): 本地API响应 {
     slotSwitched: true,
   }
 }
+
+接入浏览器写作任务(槽已被切换)
 
 async function 初始化数据库(): Promise<void> {
   let 存储 = new 离线存储(项目标识)

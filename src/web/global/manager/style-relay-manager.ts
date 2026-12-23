@@ -161,7 +161,7 @@ function 建立连接(登记: 本地中转登记): void {
       当前连接.send('ping')
     }, 30_000)
     重连次数 = 0
-    设置状态('已连接，本地智能体可查询角色与示例池')
+    设置状态('已连接，本地智能体可以发起写作任务')
   }
   当前连接.onmessage = (事件: MessageEvent<unknown>): void => {
     if (连接 !== 当前连接) return
@@ -223,7 +223,7 @@ async function 处理请求(当前连接: WebSocket, 数据: unknown): Promise<v
         version: 1,
         type: 'response',
         id: 请求.id,
-        result: { type: 'error', message: '返回内容过大，请减少单次抽取的例句数量' },
+        result: { type: 'error', message: '返回内容过大，请缩短写作内容' },
       }),
     )
     return

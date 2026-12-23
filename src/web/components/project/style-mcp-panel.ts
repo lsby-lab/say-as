@@ -25,7 +25,9 @@ export class MCP接入面板组件 extends 组件基类<发出事件类型, 监�
   private 取消监听: (() => void) | null = null
 
   protected override 当加载时(): void {
-    this.获得宿主样式().width = '100%'
+    let 宿主样式 = this.获得宿主样式()
+    宿主样式.width = '100%'
+    宿主样式.minWidth = '0'
 
     let 容器 = 创建元素('section', {
       style: {
@@ -44,7 +46,7 @@ export class MCP接入面板组件 extends 组件基类<发出事件类型, 监�
         创建元素('h2', { textContent: 'MCP 本地智能体接入', style: { margin: '0', fontSize: '18px' } }),
         创建元素('p', {
           textContent:
-            '通过中转服务让本地智能体（如 Claude Desktop、Cursor、Antigravity 等）接入你的角色文风 MCP 工具，使用期间请保持本页面打开。',
+            '通过中转服务让本地智能体（如 Claude Desktop、Cursor、Antigravity 等）接入 Say As 写作工具。智能体按规划出的步骤自己作答，不需要另外配置模型；流程图和进度会实时出现在「写作任务」页，使用期间请保持本页面打开。',
           style: { margin: '0', fontSize: 'var(--字号-小)', color: 'var(--次要文字颜色)' },
         }),
       ],

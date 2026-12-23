@@ -109,6 +109,9 @@ export let 回退意图模式 = z.object({ slotId: z.string().min(1), at: z.numb
 export type 回退意图 = z.infer<typeof 回退意图模式>
 // 恢复页的数据库锁与业务一致: 业务每次本地接口调用都以 exclusive 持有它, 外壳 Worker 操作槽时也必须持有
 export let 纯前端数据库锁名 = `${项目标识}-pure-frontend-database`
+/** 写作任务运行期间持有「前缀 + 任务 id」的锁; 任务进度经同源频道送到各标签页 */
+export let 写作任务锁前缀 = `${项目标识}-writing-task:`
+export let 写作任务频道名 = `${项目标识}-writing-task-progress`
 
 export let 升级频道名 = `${项目标识}-offline-upgrade-channel`
 export let 升级消息模式 = z.discriminatedUnion('type', [
