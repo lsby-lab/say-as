@@ -33,5 +33,5 @@ export function 接入浏览器写作任务(槽已被切换: () => Promise<boole
     },
   })
   let 频道 = new BroadcastChannel(写作任务频道名)
-  写作任务集线器.添加监听器(async ({ 任务 }): Promise<void> => 频道.postMessage(任务), 广播宿主)
+  写作任务集线器.添加监听器(async ({ 动态 }): Promise<void> => 频道.postMessage(动态), 广播宿主)
 }

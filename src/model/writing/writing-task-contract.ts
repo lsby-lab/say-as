@@ -39,6 +39,25 @@ export let 写作任务Schema = 写作任务摘要Schema
   .strict()
 export type 写作任务 = z.infer<typeof 写作任务Schema>
 
+/** 写作过程中与智能体往来的一条消息，内容为原文。 */
+export let 写作消息Schema = z
+  .object({
+    /** 在任务内的先后，从 0 开始连续递增。 */
+    序号: z.number().int().nonnegative(),
+    /** 所属流程节点的名称；规划等不属于任何节点的消息为 null。 */
+    节点: z.string().nullable(),
+    角色: z.enum(['系统', '提问', '回答']),
+    说明: z.string().nullable(),
+    内容: z.string(),
+    时间: z.string(),
+  })
+  .strict()
+export type 写作消息 = z.infer<typeof 写作消息Schema>
+
+/** 任务的最新状态，以及自上次变化以来新增的消息。 */
+export let 写作动态Schema = z.object({ task: 写作任务Schema, newMessages: z.array(写作消息Schema) }).strict()
+export type 写作动态 = z.infer<typeof 写作动态Schema>
+
 /** 写作引擎给出的最终结果。 */
 export type 写作结束 = Pick<写作任务, 'status' | 'text' | 'error'>
 

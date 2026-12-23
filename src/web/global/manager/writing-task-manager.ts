@@ -1,17 +1,17 @@
 import { 获得环境变量 } from '../../../global/env/env'
-import { 写作任务Schema, type 写作任务 } from '../../../model/writing/writing-task-contract'
+import { 写作动态Schema, type 写作动态 } from '../../../model/writing/writing-task-contract'
 import { 写作任务频道名 } from '../../offline/offline-protocol'
 import { API管理器 } from './api-manager'
 
-type 任务监听器 = (任务: 写作任务) => void
+type 任务监听器 = (动态: 写作动态) => void
 
 let 任务监听 = new Set<任务监听器>()
 let 重连监听 = new Set<() => void>()
 let 已初始化 = false
 let 重连间隔毫秒 = 3000
 
-function 收到任务(任务: 写作任务): void {
-  for (let 监听 of [...任务监听]) 监听(任务)
+function 收到动态(动态: 写作动态): void {
+  for (let 监听 of [...任务监听]) 监听(动态)
 }
 
 /** 接收写作任务的实时进度：纯前端由 Worker 经同源频道送来，其他目标使用 WebSocket。 */
@@ -20,7 +20,7 @@ function 初始化写作任务通道(): void {
   已初始化 = true
   if (获得环境变量().BUILD_TARGET === 'pure-frontend') {
     let 频道 = new BroadcastChannel(写作任务频道名)
-    频道.onmessage = (事件: MessageEvent<unknown>): void => 收到任务(写作任务Schema.parse(事件.data))
+    频道.onmessage = (事件: MessageEvent<unknown>): void => 收到动态(写作动态Schema.parse(事件.data))
     return
   }
   void 连接任务WS(false)
@@ -36,7 +36,7 @@ async function 连接任务WS(是重连: boolean): Promise<void> {
   let 结果 = await API管理器.请求postJson(
     '/api/project/writing/task-watch',
     {},
-    async (数据): Promise<void> => 收到任务(数据.task),
+    async (数据): Promise<void> => 收到动态(数据),
     undefined,
     async (): Promise<void> => 安排重连(),
   )

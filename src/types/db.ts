@@ -40,9 +40,19 @@ export type writing_task = {
     error: string | null;
     elapsed_ms: number | null;
 };
+export type writing_task_message = {
+    task_id: string;
+    seq: number;
+    created_at: string;
+    node_name: string | null;
+    role: string;
+    note: string | null;
+    content: string;
+};
 export type DB = {
     system_config: system_config;
     user: user;
     user_config: user_config;
     writing_task: writing_task;
+    writing_task_message: writing_task_message;
 };

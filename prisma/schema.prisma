@@ -64,5 +64,22 @@ model writing_task {
   error            String? // 失败或中断的原因
   elapsed_ms       Int? // 总耗时毫秒, 结束后才有
 
+  messages writing_task_message[]
+
   @@index([user_id, created_at])
+}
+
+// 写作任务中与智能体的往来消息
+model writing_task_message {
+  task_id    String
+  task       writing_task @relation(fields: [task_id], references: [id], onUpdate: Restrict, onDelete: Cascade)
+  seq        Int // 在任务内的先后, 从 0 开始
+  created_at DateTime
+
+  node_name String? // 所属的流程节点, 规划等不属于任何节点的消息为空
+  role      String // 系统 | 提问 | 回答
+  note      String? // 这条消息的说明, 如所处步骤
+  content   String
+
+  @@id([task_id, seq])
 }

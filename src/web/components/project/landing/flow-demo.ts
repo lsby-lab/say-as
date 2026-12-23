@@ -65,7 +65,10 @@ export class 流程演示组件 extends 组件基类<发出事件类型, 监听�
         children: [
           创建元素('div', {
             style: { flex: '1 1 340px', minWidth: '0', display: 'flex', flexDirection: 'column', gap: '12px' },
-            children: [创建小标题('规划出的步骤（有删减）'), new 写作流程图组件(演示流程)],
+            children: [
+              创建小标题('规划出的步骤（有删减）'),
+              new 写作流程图组件({ 流程: 演示流程, 方向: '纵向', 显示说明: true }),
+            ],
           }),
           创建元素('div', {
             style: { flex: '1 1 340px', minWidth: '0', display: 'flex', flexDirection: 'column', gap: '12px' },
