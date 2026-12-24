@@ -16,6 +16,7 @@ import {
   获得中转地址,
   读取中转登记,
 } from './style-relay-store'
+import { 监听写作任务 } from './writing-task-manager'
 
 let 连接: WebSocket | null = null
 let 释放领导权: (() => void) | null = null
@@ -25,6 +26,7 @@ let 重连计时器: number | null = null
 let 重连次数 = 0
 let 已初始化 = false
 let 正在启用: Promise<void> | null = null
+let 本页写作任务 = new Set<string>()
 
 export function 可使用本地AI连接(): boolean {
   let 环境 = 获得环境变量()
@@ -47,9 +49,28 @@ function 设置状态(状态: string): void {
   for (let 处理 of 状态监听) 处理()
 }
 
+function 离开前确认(事件: BeforeUnloadEvent): void {
+  事件.preventDefault()
+}
+
+/** 写作由持有 AI 连接的页面运行，页面关闭或刷新会使它中断，因此离开前请浏览器向用户确认。 */
+function 守护本页写作任务(): void {
+  监听写作任务(
+    ({ task: 任务 }): void => {
+      if (任务.status !== '运行中') 本页写作任务.delete(任务.id)
+      else if (释放领导权 !== null) 本页写作任务.add(任务.id)
+      // 只在需要时监听，避免妨碍浏览器缓存页面
+      if (本页写作任务.size > 0) window.addEventListener('beforeunload', 离开前确认)
+      else window.removeEventListener('beforeunload', 离开前确认)
+    },
+    (): void => {},
+  )
+}
+
 export function 初始化本地AI连接(): void {
   if (已初始化 === true || 可使用本地AI连接() === false) return
   已初始化 = true
+  守护本页写作任务()
   let 恢复 = (): void => {
     if (读取中转登记() !== null && 释放领导权 === null) {
       void 启用本地AI连接().catch((错误: unknown): void =>
