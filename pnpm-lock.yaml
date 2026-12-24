@@ -62,8 +62,8 @@ importers:
         specifier: ^0.3.2
         version: 0.3.2(@types/node@25.0.6)(lightningcss@1.33.0)
       '@lsby/writing-style-benchmark-ir-pipeline':
-        specifier: 0.9.2
-        version: 0.9.2(ws@8.18.3)
+        specifier: 0.9.3
+        version: 0.9.3(ws@8.18.3)
       '@modelcontextprotocol/sdk':
         specifier: 1.20.0
         version: 1.20.0
@@ -1418,8 +1418,8 @@ packages:
     resolution: {integrity: sha512-+fe1bdg0IenaZGbwzb+OhWiaoRBDydIDEi8hlzK08Bh3koWITnm1Lao4Niafzq5ipt29TOSTtfAAkrZEJOXVGA==}
     hasBin: true
 
-  '@lsby/writing-style-benchmark-ir-pipeline@0.9.2':
-    resolution: {integrity: sha512-nm6/BrJwkK8XD7P0UZGeGys26pEHFCYBvZpXp3w3d84noERaLLUEJIL4eYdsPHRfgzQ8CKuGwDccbWm2ptmfTg==}
+  '@lsby/writing-style-benchmark-ir-pipeline@0.9.3':
+    resolution: {integrity: sha512-hPptXIuNfPXmRk3Qf8TS53S87zxmIV8WJzosan/zja6A5Y1hvqxooZSWW9j47PZ3D9wNXOXvEhE8IEJdEq9E7Q==}
 
   '@malept/cross-spawn-promise@2.0.0':
     resolution: {integrity: sha512-1DpKU0Z5ThltBwjNySMC14g0CkbyhCaz9FkhxqNsZI6uAPJXFS8cMXlBKo26FJ8ZuW6S9GCMcR9IO5k2X5/9Fg==}
@@ -7557,7 +7557,7 @@ snapshots:
       - supports-color
       - terser
 
-  '@lsby/writing-style-benchmark-ir-pipeline@0.9.2(ws@8.18.3)':
+  '@lsby/writing-style-benchmark-ir-pipeline@0.9.3(ws@8.18.3)':
     dependencies:
       '@lsby/ai-call': 0.2.2(openai@5.23.2(ws@8.18.3)(zod@4.6.7(patch_hash=d7dbc7wt624knkkztcqo6xmora)))
       openai: 5.23.2(ws@8.18.3)(zod@4.6.7(patch_hash=d7dbc7wt624knkkztcqo6xmora))
