@@ -1,7 +1,8 @@
 export let 调音台样式 = `
   :host { display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); gap: 24px; }
   .script { padding: 18px 20px 20px; background: var(--凹槽颜色); box-shadow: inset 0 3px 12px rgba(0, 0, 0, 0.5); }
-  .why { margin: 6px 0 16px; padding-bottom: 10px; border-bottom: 1px solid var(--边框颜色); font-size: 14px; line-height: 1.7; color: var(--次要文字颜色); }
+  .why { margin: 6px 0 0; padding-bottom: 10px; border-bottom: 1px solid var(--边框颜色); font-family: var(--宋体); font-size: 15px; line-height: 1.7; color: var(--文字颜色); }
+  .lines { margin-top: 16px; }
   .line { position: relative; display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; padding: 11px 10px 11px 14px; border-left: 2px solid var(--边框颜色); transition: background 0.25s, border-color 0.25s; }
   .line[data-changed='true'] { border-left-color: var(--主色调); background: rgba(152, 236, 98, 0.06); }
   .tag { position: absolute; top: -10px; left: 14px; padding: 0 8px; border-radius: 2px; background: var(--主色调); color: var(--按钮文字颜色); font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; }
@@ -9,16 +10,15 @@ export let 调音台样式 = `
   .say { font-family: var(--宋体); font-size: 18px; line-height: 1.85; }
   .act { color: #93a09a; }
 
-  .controls { padding: 18px 20px 20px; }
-  .request { margin-top: 6px; font-family: var(--宋体); font-size: 16px; line-height: 1.75; }
-  .faders { display: flex; gap: 8px; margin-top: 20px; }
+  .controls { padding: 18px 20px 20px; align-self: start; }
+  .faders { display: flex; gap: 8px; margin-top: 16px; }
   .fader { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
   .fader-name { font-size: 14px; font-weight: 600; }
-  .rail { position: relative; width: 100%; height: 160px; }
+  .rail { position: relative; width: 100%; height: 184px; }
   .track { position: absolute; left: 50%; top: 10px; bottom: 10px; width: 6px; border-radius: 3px; background: var(--凹槽颜色); box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.85), inset 0 -1px 0 rgba(255, 255, 255, 0.07); transform: translateX(-50%); }
   .fill { position: absolute; left: 0; bottom: 0; width: 100%; height: var(--位置); border-radius: 3px; background: var(--主色调); box-shadow: 0 0 10px rgba(152, 236, 98, 0.5); transition: height 0.12s linear, width 0.12s linear; }
   .fader-value { min-width: 64px; padding: 3px 6px; border: 1px solid var(--边框颜色); border-radius: 2px; background: var(--凹槽颜色); color: var(--提示颜色); font-size: 13px; text-align: center; }
-  input { -webkit-appearance: none; appearance: none; position: absolute; left: 50%; top: 50%; width: 160px; height: 36px; margin: 0; background: transparent; cursor: grab; transform: translate(-50%, -50%) rotate(-90deg); }
+  input { -webkit-appearance: none; appearance: none; position: absolute; left: 50%; top: 50%; width: 184px; height: 36px; margin: 0; background: transparent; cursor: grab; transform: translate(-50%, -50%) rotate(-90deg); }
   input:active { cursor: grabbing; }
   input::-webkit-slider-runnable-track { height: 36px; background: transparent; }
   input::-moz-range-track { height: 36px; background: transparent; }

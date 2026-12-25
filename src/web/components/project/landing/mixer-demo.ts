@@ -23,8 +23,6 @@ type 台词行 = { 说话人: string; 滑杆: 滑杆名称 | null; 序号: numbe
 
 /** 三根滑杆都在中间一档时，就是 Say As 写出的原稿。 */
 let 原稿序号 = 1
-let 改动说明 = '有标注的句子换了说法，其余和原稿一样。'
-let 原稿说明 = '陈默怕得罪人，说话绕着走；赵晓不客气，直接推给对方。'
 let 收尾台词: 台词 = { 动作: '（把考勤表折了一下，塞进陈默手里）', 话: '那就这么定了，你去。', 标注: null }
 
 let 行列表: 台词行[] = [
@@ -127,8 +125,7 @@ export class 调音台组件 extends 组件基类<发出事件类型, 监听事�
     礼貌策略: this.创建滑杆('礼貌策略'),
     评价策略: this.创建滑杆('评价策略'),
   }
-  private 说明 = 创建元素('p', { className: 'why', ariaLive: 'polite' })
-  private 台词区 = 创建元素('div')
+  private 台词区 = 创建元素('div', { className: 'lines' })
   private 复原按钮 = 创建元素('button', { type: 'button', textContent: '回到原稿', onclick: (): void => this.复原() })
 
   protected override 当加载时(): void {
@@ -136,23 +133,19 @@ export class 调音台组件 extends 组件基类<发出事件类型, 监听事�
       创建元素('style', { textContent: 落地页基础样式 + 调音台样式 }),
       创建元素('div', {
         className: 'panel script',
-        children: [创建元素('span', { className: 'label', textContent: '成稿节选' }), this.说明, this.台词区],
+        children: [
+          创建元素('span', { className: 'label', textContent: '成稿节选' }),
+          创建元素('p', { className: 'why', textContent: `要求：${演示要求}` }),
+          this.台词区,
+        ],
       }),
       创建元素('div', {
         className: 'panel controls',
         children: [
-          创建元素('span', { className: 'label', textContent: '要求' }),
-          创建元素('p', { className: 'request', textContent: 演示要求 }),
+          创建元素('span', { className: 'label', textContent: '语用调节' }),
           创建元素('div', {
             className: 'faders',
             children: Object.values(this.滑杆表).map((滑杆) => this.创建滑杆栏(滑杆)),
-          }),
-          创建元素('div', {
-            className: 'foot',
-            children: [
-              创建元素('p', { textContent: '改动后的台词是预先写好的示例。实际使用时，直接用文字提要求。' }),
-              this.复原按钮,
-            ],
           }),
         ],
       }),
@@ -217,7 +210,6 @@ export class 调音台组件 extends 组件基类<发出事件类型, 监听事�
       滑杆.输入.ariaValueText = 档.名称
     }
     let 是原稿 = 滑杆列表.every((滑杆) => 滑杆.序号 === 原稿序号)
-    this.说明.textContent = 是原稿 ? 原稿说明 : 改动说明
     this.复原按钮.disabled = 是原稿
     this.台词区.replaceChildren(...行列表.map((行) => this.创建台词行(行)))
   }
