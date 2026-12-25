@@ -5,7 +5,7 @@ import { 纵向tab组件 } from '../general/tabs/tabs-vertical'
 import { 等待登录校验完成 } from '../process/login-check'
 import { MCP接入面板组件 } from './style-mcp-panel'
 import { 检查并显示首次使用须知 } from './system/notice-dialog'
-import { 检查并提示清理旧版本, 检查并首次弹窗提示更新 } from './system/offline-notice'
+import { 检查并提示清理旧版本 } from './system/offline-notice'
 import { 系统设置面板组件 } from './system/system-panel'
 import { 写作工作台组件 } from './writing-workbench'
 
@@ -18,7 +18,9 @@ export class 首页组件 extends 组件基类<发出事件类型, 监听事件�
   }
 
   protected override async 当加载时(): Promise<void> {
+    let 信号 = this.渲染信号
     await 等待登录校验完成()
+    if (信号.aborted === true) return
     初始化本地AI连接()
 
     let 宿主样式 = this.获得宿主样式()
@@ -54,7 +56,6 @@ export class 首页组件 extends 组件基类<发出事件类型, 监听事件�
     this.shadow.replaceChildren(工作区卡片)
     void 检查并显示首次使用须知().then(async (): Promise<void> => {
       await 检查并提示清理旧版本()
-      await 检查并首次弹窗提示更新()
     })
   }
 }

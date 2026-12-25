@@ -13,6 +13,7 @@ import { 信息提示 } from '../../global/manager/toast-manager'
 import { 监听写作任务 } from '../../global/manager/writing-task-manager'
 import { 创建元素 } from '../../global/tools/create-element'
 import { 滚动容器 } from '../general/base/scroll-container'
+import { 创建版本升级按钮 } from './system/offline-notice'
 import { 写作对话记录组件 } from './writing-conversation-log'
 import { 写作流程图组件 } from './writing-flow-chart'
 
@@ -50,6 +51,7 @@ export class 写作工作台组件 extends 组件基类<发出事件类型, 监�
   private 任务列表: 写作任务摘要[] = []
   private 当前任务: 写作任务 | null = null
   private 当前id: string | null = null
+  private 取消更新按钮监听: (() => void) | undefined = undefined
 
   private 列表容器 = 创建元素('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } })
   private 详情容器 = 创建元素('section', { className: 'task-detail' })
@@ -70,6 +72,11 @@ export class 写作工作台组件 extends 组件基类<发出事件类型, 监�
     this.对话记录.监听发出事件('请求删除', async (事件): Promise<void> => await this.删除任务(事件.detail.任务id))
   }
 
+  protected override 当卸载时(): void {
+    this.取消更新按钮监听?.()
+    this.取消更新按钮监听 = undefined
+  }
+
   protected override async 当加载时(): Promise<void> {
     let 宿主样式 = this.获得宿主样式()
     宿主样式.display = 'block'
@@ -78,11 +85,20 @@ export class 写作工作台组件 extends 组件基类<发出事件类型, 监�
     宿主样式.minWidth = '0'
     宿主样式.minHeight = '0'
 
+    this.取消更新按钮监听?.()
+    let { 按钮: 升级按钮, 销毁: 销毁升级按钮 } = 创建版本升级按钮()
+    this.取消更新按钮监听 = 销毁升级按钮
+
+    let 列表头部 = 创建元素('div', {
+      style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--间距-2)' },
+      children: [创建元素('strong', { textContent: '写作任务' }), 升级按钮],
+    })
+
     let 列表滚动 = new 滚动容器()
     列表滚动.append(
       创建元素('div', {
         style: { display: 'flex', flexDirection: 'column', gap: 'var(--间距-3)', padding: 'var(--间距-4)' },
-        children: [创建元素('strong', { textContent: '写作任务' }), this.列表容器],
+        children: [列表头部, this.列表容器],
       }),
     )
     this.shadow.replaceChildren(

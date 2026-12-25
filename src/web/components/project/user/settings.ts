@@ -2,11 +2,10 @@ import { 获得环境变量 } from '../../../../global/env/env'
 import { 组件基类 } from '../../../base/base'
 import { API管理器 } from '../../../global/manager/api-manager'
 import { 显示对话框, 显示确认对话框 } from '../../../global/manager/dialog-manager'
-import { 探测默认平台, 离线管理器 } from '../../../global/manager/offline-manager'
 import { 主题管理器 } from '../../../global/manager/theme-manager'
-import { 成功提示, 警告提示, 错误提示 } from '../../../global/manager/toast-manager'
+import { 成功提示 } from '../../../global/manager/toast-manager'
 import { 创建元素 } from '../../../global/tools/create-element'
-import { 主要按钮, 危险按钮, 普通按钮 } from '../../general/base/base-button'
+import { 主要按钮, 危险按钮 } from '../../general/base/base-button'
 import { 卡片组件 } from '../../general/base/card'
 import { 表单 } from '../../general/form/form'
 import { 复选框 } from '../../general/form/form-checkbox'
@@ -38,7 +37,7 @@ export class 用户设置组件 extends 组件基类<设置事件, 监听设置�
     super()
   }
 
-  protected async 当加载时(): Promise<void> {
+  protected override async 当加载时(): Promise<void> {
     // 获取用户信息
     let 结果 = await API管理器.请求postJson('/api/user/get-user-info', {}, { 信号: this.渲染信号 })
     if (结果.status !== 'success') {
@@ -63,8 +62,6 @@ export class 用户设置组件 extends 组件基类<设置事件, 监听设置�
     })
     this.用户配置表单 = this.创建用户配置表单()
     容器.append(new 卡片组件({ 标题: '用户配置', 操作区: 用户保存按钮, 内容: this.用户配置表单 }))
-
-    容器.append(await this.构建离线版本卡片())
 
     if (this.用户信息.is_admin) {
       let 重置按钮 = new 危险按钮({
@@ -154,87 +151,5 @@ export class 用户设置组件 extends 组件基类<设置事件, 监听设置�
     let 数据 = this.用户配置表单.获得数据()
     await 主题管理器.设置主题(数据.theme)
     成功提示('用户配置保存成功')
-  }
-
-  private async 构建离线版本卡片(): Promise<卡片组件> {
-    let 状态 = await 离线管理器.查询状态()
-    let 状态说明 =
-      状态.启用 === false
-        ? '当前页面未启用纯前端离线启动器（处于普通服务端模式或开发模式）。'
-        : 状态.已安装 === false
-          ? `离线版本框架已启用，但尚未安装本地版本（已登记 ${状态.已登记版本.length} 个）。`
-          : `当前运行版本：${状态.当前版本}（本地已登记版本：${状态.已登记版本.join('、')}）`
-
-    let 状态文本 = 创建元素('div', {
-      textContent: 状态说明,
-      style: { fontSize: 'var(--字号-正文)', color: 'var(--文字颜色)' },
-    })
-
-    let 检查更新按钮 = new 普通按钮({
-      文本: '检查更新',
-      点击处理函数: async (): Promise<void> => {
-        try {
-          let 更新 = await 离线管理器.检查更新()
-          if (更新 !== undefined && 更新.有新版本 === true) {
-            成功提示(`发现新版本 ${更新.最新版本}，请前往恢复与维护台执行升级`)
-          } else {
-            成功提示('当前已是最新版本')
-          }
-        } catch (错误) {
-          警告提示(错误 instanceof Error ? 错误.message : String(错误))
-        }
-      },
-    })
-
-    let 清理按钮 = new 普通按钮({
-      文本: '一键清理旧版本',
-      点击处理函数: async (): Promise<void> => {
-        try {
-          let 清理 = await 离线管理器.一键清理()
-          成功提示(`已清理 ${清理.删除版本数} 个旧版本与 ${清理.删除槽数} 个数据槽`)
-        } catch (错误) {
-          错误提示(错误 instanceof Error ? 错误.message : String(错误))
-        }
-      },
-    })
-
-    let 维护台按钮 = new 主要按钮({
-      文本: '打开恢复与维护台',
-      点击处理函数: async (): Promise<void> => {
-        try {
-          await 离线管理器.打开恢复页()
-        } catch (错误) {
-          警告提示(错误 instanceof Error ? 错误.message : String(错误))
-        }
-      },
-    })
-
-    let 下载按钮 = new 普通按钮({
-      文本: '下载当前版本',
-      点击处理函数: async (): Promise<void> => {
-        下载按钮.设置加载中(true)
-        下载按钮.设置文本('打包导出中...')
-        try {
-          let 结果 = await 离线管理器.导出当前离线程序(探测默认平台(), true)
-          let url = URL.createObjectURL(结果.内容)
-          let 链接 = 创建元素('a', { href: url, download: 结果.文件名 })
-          链接.click()
-          URL.revokeObjectURL(url)
-          成功提示(`已开始下载 ${结果.文件名}（含当前数据库，共 ${结果.文件数} 个文件）`)
-        } catch (错误) {
-          警告提示(错误 instanceof Error ? 错误.message : String(错误))
-        } finally {
-          下载按钮.设置加载中(false)
-          下载按钮.设置文本('下载当前版本')
-        }
-      },
-    })
-
-    let 操作区 = 创建元素('div', {
-      style: { display: 'flex', gap: 'var(--间距-2)', flexWrap: 'wrap' },
-      children: [检查更新按钮, 下载按钮, 清理按钮, 维护台按钮],
-    })
-
-    return new 卡片组件({ 标题: '纯前端离线版本管理', 操作区, 内容: 状态文本 })
   }
 }
