@@ -192,8 +192,8 @@ function 建立连接(登记: 本地中转登记): void {
     }
     void 处理请求(当前连接, 事件.data).catch((错误: unknown): void => {
       if (连接 !== 当前连接) return
+      停止本地AI连接()
       设置状态(`AI 请求处理失败：${错误 instanceof Error ? 错误.message : String(错误)}`)
-      当前连接.close(1008, '无效的中转消息')
     })
   }
   当前连接.onclose = (事件: CloseEvent): void => {
