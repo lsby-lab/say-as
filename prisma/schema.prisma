@@ -57,10 +57,11 @@ model writing_task {
 
   request          String // 用户对写作任务的原话
   previous_task_id String? // 接着修改的那次任务的 id
-  status           String // 运行中 | 成功 | 失败 | 已中断
-  flow             String? // 流程图与每一步进度 JSON, 规划完成前为空
+  existing_text    String? // 用户提供的现有稿件
+  status           String // 运行中 | 未完成 | 成功 | 失败
+  flow             String? // 流程图与每一步进度 JSON, 尚未规划好时为空
   text             String? // 成稿正文
-  final_ir         String? // 与正文对应的中间表示 JSON, 供继续修改时使用
+  ir               String? // 写作记录 JSON: 用了哪些理论, 每一步定下了什么, 供恢复任务时接着写
   error            String? // 失败或中断的原因
   elapsed_ms       Int? // 总耗时毫秒, 结束后才有
 

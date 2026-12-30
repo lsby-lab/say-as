@@ -1,20 +1,21 @@
-import {
-  写作运行器,
-  type 上次写作,
-  type 写作IR,
-  type 写作进度快照,
-  type 写作流程 as 引擎流程,
-} from '@lsby/writing-style-benchmark-ir-pipeline'
 import { Kysely, type Selectable } from 'kysely'
-import { z } from 'zod'
 import { 集线器模型 } from '../../model/hub/hub-model'
 import {
-  停下流程,
+  写作记录Schema,
+  写作运行器,
+  type 写作记录,
+  type 写作进度,
+  type 指定搭配,
+  type 步骤进度,
+} from '../../model/writing/index'
+import {
   写作任务Schema,
   写作任务摘要Schema,
+  写作任务状态,
   写作流程Schema,
   写作消息Schema,
   启动写作参数,
+  重置运行中节点,
   type 写作任务,
   type 写作任务摘要,
   type 写作动态,
@@ -23,15 +24,13 @@ import {
   type 写作结束,
 } from '../../model/writing/writing-task-contract'
 import type { DB, writing_task } from '../../types/db'
-import { 智能体作答台 } from './writing-agent-desk'
+import { 随机抽签 } from './draw-lots'
+import { 任务主动停止错误, 智能体作答台 } from './writing-agent-desk'
 import { 获得写作任务运行环境 } from './writing-task-environment'
 
 let 列表最大条数 = 50
-let 中断说明 = '运行这次任务的页面或服务已经关闭，任务没有写完。可以重新发起。'
+let 中断说明 = '运行这次任务的页面或服务已经关闭，任务尚未完成，可以继续。'
 let 摘要列 = ['id', 'request', 'previous_task_id', 'status', 'created_at', 'elapsed_ms'] as const
-
-// 中间表示由写作引擎产出并原样交还给它，这里只确认取出来的是对象。
-let 中间表示Schema = z.custom<写作IR>((值) => typeof 值 === 'object' && 值 !== null && Array.isArray(值) === false)
 
 /** 任务每次变化都会广播完整的任务和新增的消息；监听方按用户 id 过滤。 */
 export let 写作任务集线器 = new 集线器模型<{ 用户id: string; 动态: 写作动态 }>()
@@ -39,6 +38,12 @@ export let 写作任务集线器 = new 集线器模型<{ 用户id: string; 动�
 let 活跃任务表 = new Map<string, 写作任务>()
 let 活跃消息表 = new Map<string, readonly 写作消息[]>()
 let 作答台表 = new Map<string, 智能体作答台>()
+let 停下运行表 = new Map<string, 停下运行>()
+
+type 任务存档 = Readonly<{ 任务: 写作任务; 记录: 写作记录 | null; 消息: readonly 写作消息[] }>
+
+/** 停止记录后续进度，并交出此刻的完整存档；写作已经得出结果时返回 null，结果照常保存。 */
+type 停下运行 = () => 任务存档 | null
 
 type 摘要行 = Pick<Selectable<writing_task>, (typeof 摘要列)[number]>
 
@@ -57,15 +62,26 @@ function 转为摘要(行: 摘要行): 写作任务摘要 {
   })
 }
 
-function 转为展示流程(流程: 引擎流程): 写作流程 {
+/** 步骤一步接一步，每一步都用到前一步的结果。 */
+function 转为展示流程(步骤列表: readonly 步骤进度[]): 写作流程 {
   return 写作流程Schema.parse({
-    节点列表: 流程.节点列表.map((节点) => ({ ...节点, 参数: JSON.stringify(节点.参数, null, 2) })),
-    边列表: 流程.边列表,
+    节点列表: 步骤列表.map(({ 名称, 用途, 参数, 状态, 耗时毫秒 }) => ({
+      名称,
+      类型: 名称,
+      用途,
+      参数: JSON.stringify(参数, null, 2),
+      状态,
+      耗时毫秒,
+    })),
+    边列表: 步骤列表.slice(1).flatMap((步, 序号) => {
+      let 前 = 步骤列表[序号]
+      return 前 === undefined ? [] : [{ 从: 前.名称, 到: 步.名称 }]
+    }),
   })
 }
 
-/** 运行任务的页面或进程已经消失时，把仍标着运行中的任务改为已中断。 */
-async function 标记中断任务(数据库: Kysely<DB>, 用户id: string): Promise<void> {
+/** 运行任务的页面或进程已经消失时，把仍标着运行中的任务改为未完成。 */
+async function 标记未完成任务(数据库: Kysely<DB>, 用户id: string): Promise<void> {
   let 运行中 = await 数据库
     .selectFrom('writing_task')
     .select(['id', 'flow'])
@@ -76,30 +92,26 @@ async function 标记中断任务(数据库: Kysely<DB>, 用户id: string): Prom
   let 存活 = await 获得写作任务运行环境().取运行中任务id()
   for (let 行 of 运行中) {
     if (存活.has(行.id) === true) continue
-    let 流程 = 行.flow === null ? null : JSON.stringify(停下流程(写作流程Schema.parse(JSON.parse(行.flow))))
+    let 流程 = 行.flow === null ? null : JSON.stringify(重置运行中节点(写作流程Schema.parse(JSON.parse(行.flow))))
     await 数据库
       .updateTable('writing_task')
-      .set({ status: '已中断', flow: 流程, error: 中断说明, updated_at: new Date().toISOString() })
+      .set({ status: '未完成', flow: 流程, error: 中断说明, updated_at: new Date().toISOString() })
       .where('id', '=', 行.id)
       .where('status', '=', '运行中')
       .execute()
   }
 }
 
-export async function 列出写作任务(数据库: Kysely<DB>, 用户id: string): Promise<写作任务摘要[]> {
-  await 标记中断任务(数据库, 用户id)
-  let 行列表 = await 数据库
-    .selectFrom('writing_task')
-    .select(摘要列)
-    .where('user_id', '=', 用户id)
-    .orderBy('created_at', 'desc')
-    .limit(列表最大条数)
-    .execute()
+export async function 列出写作任务(数据库: Kysely<DB>, 用户id: string, 状态?: 写作任务状态): Promise<写作任务摘要[]> {
+  await 标记未完成任务(数据库, 用户id)
+  let 查询 = 数据库.selectFrom('writing_task').select(摘要列).where('user_id', '=', 用户id)
+  if (状态 !== undefined) 查询 = 查询.where('status', '=', 状态)
+  let 行列表 = await 查询.orderBy('created_at', 'desc').limit(列表最大条数).execute()
   return 行列表.map(转为摘要)
 }
 
 export async function 读取写作任务(数据库: Kysely<DB>, 用户id: string, 任务id: string): Promise<写作任务 | null> {
-  await 标记中断任务(数据库, 用户id)
+  await 标记未完成任务(数据库, 用户id)
   let 行 = await 数据库
     .selectFrom('writing_task')
     .select([...摘要列, 'flow', 'text', 'error'])
@@ -143,21 +155,31 @@ export async function 读取写作消息(数据库: Kysely<DB>, 任务id: string
 export async function 删除写作任务(数据库: Kysely<DB>, 用户id: string, 任务id: string): Promise<void> {
   let 任务 = await 读取写作任务(数据库, 用户id, 任务id)
   if (任务 === null) throw new Error('没有找到这个写作任务')
-  if (任务.status === '运行中') throw new Error('任务还在运行，结束后才能删除')
+  if (任务.status === '运行中') throw new Error('任务还在运行，暂停或结束后才能删除')
   await 数据库.deleteFrom('writing_task_message').where('task_id', '=', 任务id).execute()
   await 数据库.deleteFrom('writing_task').where('id', '=', 任务id).where('user_id', '=', 用户id).execute()
 }
 
-async function 读取上次写作(数据库: Kysely<DB>, 用户id: string, 任务id: string): Promise<上次写作> {
+async function 读取上次正文(数据库: Kysely<DB>, 用户id: string, 任务id: string): Promise<string> {
   let 行 = await 数据库
     .selectFrom('writing_task')
-    .select(['status', 'text', 'final_ir'])
+    .select(['status', 'text'])
     .where('id', '=', 任务id)
     .where('user_id', '=', 用户id)
     .executeTakeFirst()
   if (行 === undefined) throw new Error('没有找到要接着修改的写作任务')
   if (行.status !== '成功' || 行.text === null) throw new Error('要接着修改的任务还没有成稿')
-  return { 正文: 行.text, 最终IR: 行.final_ir === null ? null : 中间表示Schema.parse(JSON.parse(行.final_ir)) }
+  return 行.text
+}
+
+/** 要在哪篇稿件上修改；从零开始写时为 null。 */
+async function 取得原正文(
+  数据库: Kysely<DB>,
+  用户id: string,
+  来源: Readonly<{ previousTaskId: string | null; existingText: string | null }>,
+): Promise<string | null> {
+  if (来源.previousTaskId !== null) return await 读取上次正文(数据库, 用户id, 来源.previousTaskId)
+  return 来源.existingText
 }
 
 /** 任务已经结束时返回 null；调用前须确认任务属于当前用户。 */
@@ -173,8 +195,9 @@ export async function 启动写作任务(
   数据库: Kysely<DB>,
   用户id: string,
   参数: 启动写作参数,
+  指定: 指定搭配,
 ): Promise<{ 任务: 写作任务; 作答台: 智能体作答台 }> {
-  let 上次 = 参数.previousTaskId === null ? undefined : await 读取上次写作(数据库, 用户id, 参数.previousTaskId)
+  let 原正文 = await 取得原正文(数据库, 用户id, 参数)
   let 作答台 = new 智能体作答台()
   let 现在 = new Date().toISOString()
   let 任务: 写作任务 = {
@@ -201,6 +224,7 @@ export async function 启动写作任务(
             user_id: 用户id,
             request: 任务.request,
             previous_task_id: 任务.previousTaskId,
+            existing_text: 参数.existingText,
             status: 任务.status,
           })
           .execute()
@@ -209,8 +233,9 @@ export async function 启动写作任务(
         作答台表.set(任务.id, 作答台)
         完成登记()
         try {
-          await 运行并记录(用户id, 任务, 上次, 作答台)
+          await 运行并记录(用户id, 任务, 作答台, { 原正文, 指定, 接着: null })
         } finally {
+          停下运行表.delete(任务.id)
           活跃任务表.delete(任务.id)
           活跃消息表.delete(任务.id)
           作答台表.delete(任务.id)
@@ -224,34 +249,123 @@ export async function 启动写作任务(
   return { 任务, 作答台 }
 }
 
-/** 引擎每次给出整段对话，这里只取其中尚未记录的消息。 */
-function 取新增消息(快照: 写作进度快照, 已有条数: number): 写作消息[] {
-  if (快照.最新对话 === undefined) return []
-  // 提问发出时，它所属的节点已处于运行中
-  let 节点 = 快照.流程?.节点列表.find((项) => 项.状态 === '运行中')?.名称 ?? null
-  return 快照.最新对话.消息列表.slice(已有条数).map((消息, 偏移): 写作消息 => {
-    let 基本 = { 序号: 已有条数 + 偏移, 节点, 内容: 消息.内容, 时间: 消息.时间 }
-    switch (消息.角色) {
-      case 'system':
-        return { ...基本, 角色: '系统', 说明: null }
-      case 'user':
-        return { ...基本, 角色: '提问', 说明: 消息.附加说明 ?? null }
-      case 'assistant':
-        // 引擎在这里附加的是模型用量，由智能体作答时没有意义
-        return { ...基本, 角色: '回答', 说明: null }
-    }
-  })
+export async function 暂停写作任务(数据库: Kysely<DB>, 用户id: string, 任务id: string): Promise<写作任务> {
+  let 任务 = await 读取写作任务(数据库, 用户id, 任务id)
+  if (任务 === null) throw new Error('没有找到这个写作任务')
+  if (任务.status !== '运行中') throw new Error(`任务当前处于「${任务.status}」状态，只有运行中的任务才能暂停`)
+  let 停下 = 停下运行表.get(任务id)
+  if (停下 === undefined) throw new Error('任务正在另一个页面中运行，请在那个页面暂停')
+  let 存档 = 停下()
+  if (存档 === null) throw new Error('任务刚刚结束，不需要暂停')
+  let 作答台 = 作答台表.get(任务id)
+  try {
+    // 纯前端的暂停请求持有数据库锁，因此直接用自己的句柄写入，不能等后台写库。
+    await 写入任务(数据库, 存档)
+  } finally {
+    停下运行表.delete(任务id)
+    作答台表.delete(任务id)
+    活跃任务表.delete(任务id)
+    活跃消息表.delete(任务id)
+    作答台?.停止()
+  }
+  void 写作任务集线器.广播({ 用户id, 动态: { task: 存档.任务, newMessages: [] } })
+  return 存档.任务
 }
+
+export async function 恢复写作任务(
+  数据库: Kysely<DB>,
+  用户id: string,
+  任务id: string,
+): Promise<{ 任务: 写作任务; 作答台: 智能体作答台 }> {
+  let 任务 = await 读取写作任务(数据库, 用户id, 任务id)
+  if (任务 === null) throw new Error('没有找到这个写作任务')
+  if (任务.status === '运行中') {
+    let 已有作答台 = 作答台表.get(任务id)
+    if (已有作答台 !== undefined) return { 任务, 作答台: 已有作答台 }
+  }
+  if (任务.status !== '未完成' && 任务.status !== '失败') {
+    throw new Error(`任务当前处于「${任务.status}」状态，只有未完成或失败的任务才能恢复`)
+  }
+
+  let 行 = await 数据库
+    .selectFrom('writing_task')
+    .select(['ir', 'existing_text'])
+    .where('id', '=', 任务id)
+    .where('user_id', '=', 用户id)
+    .executeTakeFirst()
+  if (行 === undefined) throw new Error('没有找到这个写作任务')
+  let 旧记录 = 行.ir === null ? null : 写作记录Schema.safeParse(JSON.parse(行.ir))
+  if (旧记录?.success === false) throw new Error('这个任务是用旧的写作流程做的，不能接着写，请重新开始一个')
+  let 记录 = 旧记录?.data ?? null
+  let 原正文 = await 取得原正文(数据库, 用户id, { previousTaskId: 任务.previousTaskId, existingText: 行.existing_text })
+  let 历史消息 = await 读取写作消息(数据库, 任务id)
+  let 恢复后任务: 写作任务 = { ...任务, status: '运行中', error: null }
+  // 接着原来的编号，避免暂停前迟到的回答被当成别的步骤的回答。
+  let 作答台 = new 智能体作答台(历史消息.filter((消息) => 消息.角色 === '回答').length)
+
+  await new Promise<void>((完成登记, 登记失败) => {
+    获得写作任务运行环境()
+      .持有运行权(任务id, async (): Promise<void> => {
+        await 数据库
+          .updateTable('writing_task')
+          .set({ status: '运行中', error: null, updated_at: new Date().toISOString() })
+          .where('id', '=', 任务id)
+          .where('user_id', '=', 用户id)
+          .execute()
+        活跃任务表.set(任务id, 恢复后任务)
+        活跃消息表.set(任务id, 历史消息)
+        作答台表.set(任务id, 作答台)
+        完成登记()
+        try {
+          await 运行并记录(用户id, 恢复后任务, 作答台, {
+            原正文,
+            指定: {},
+            接着: { 记录, 正文: 任务.text, 历史消息, 已用毫秒: 任务.elapsedMs ?? 0 },
+          })
+        } finally {
+          停下运行表.delete(任务id)
+          活跃任务表.delete(任务id)
+          活跃消息表.delete(任务id)
+          作答台表.delete(任务id)
+        }
+      })
+      .catch((错误: unknown): void => {
+        console.error('[say-as][writing-task] 恢复写作任务异常结束:', 错误)
+        登记失败(错误)
+      })
+  })
+  return { 任务: 恢复后任务, 作答台 }
+}
+
+function 转为展示消息({ 新消息 }: 写作进度, 序号: number): 写作消息[] {
+  if (新消息 === null) return []
+  let { 阶段, 角色, 说明, 内容, 时间 } = 新消息
+  return [{ 序号, 节点: 阶段, 角色, 说明: 说明 === '' ? null : 说明, 内容, 时间 }]
+}
+
+type 运行选项 = Readonly<{
+  原正文: string | null
+  指定: 指定搭配
+  /** 从停下的地方接着写；重新开始时为 null。 */
+  接着: Readonly<{
+    /** 还没开始第一步就停下时为 null。 */
+    记录: 写作记录 | null
+    正文: string | null
+    历史消息: readonly 写作消息[]
+    已用毫秒: number
+  }> | null
+}>
 
 async function 运行并记录(
   用户id: string,
   初始任务: 写作任务,
-  上次: 上次写作 | undefined,
   作答台: 智能体作答台,
+  { 原正文, 指定, 接着 }: 运行选项,
 ): Promise<void> {
   let 当前 = 初始任务
   let 开始 = Date.now()
-  let 全部消息: readonly 写作消息[] = []
+  let 耗时基数 = 接着?.已用毫秒 ?? 0
+  let 全部消息: readonly 写作消息[] = 接着?.历史消息 ?? []
   let 广播 = (新消息: 写作消息[]): void => {
     全部消息 = [...全部消息, ...新消息]
     活跃任务表.set(当前.id, 当前)
@@ -260,12 +374,32 @@ async function 运行并记录(
   }
   广播([])
 
-  let 已存条数 = 0
-  let 保存 = async (任务: 写作任务, 最终IR: 写作IR | null): Promise<void> => {
+  let 最新记录: 写作记录 | null = 接着?.记录 ?? null
+  let 已停下 = false
+  let 已得出结果 = false
+  let 计算耗时 = (): number => 耗时基数 + (Date.now() - 开始)
+
+  let 已存条数 = 全部消息.length
+  let 保存 = async (任务: 写作任务): Promise<void> => {
     let 目标条数 = 全部消息.length
-    await 保存任务(任务, 最终IR, 全部消息.slice(已存条数, 目标条数))
+    let 存档 = { 任务, 记录: 最新记录, 消息: 全部消息.slice(已存条数, 目标条数) }
+    await 获得写作任务运行环境().后台访问数据库(async (数据库): Promise<void> => {
+      // 等待数据库期间任务可能已被暂停，暂停时存下的才是最新进度
+      await 写入任务(数据库, 存档, () => 已停下 === false)
+    })
     已存条数 = 目标条数
   }
+
+  停下运行表.set(当前.id, () => {
+    if (已得出结果 === true) return null
+    已停下 = true
+    let 流程 = 当前.flow === null ? null : 重置运行中节点(当前.flow)
+    return {
+      任务: { ...当前, status: '未完成', flow: 流程, error: null, elapsedMs: 计算耗时() },
+      记录: 最新记录,
+      消息: 全部消息.slice(已存条数),
+    }
+  })
 
   // 进度变化可能快于数据库写入，排队时只保存最新的一份。
   let 保存队列: Promise<void> = Promise.resolve()
@@ -273,49 +407,52 @@ async function 运行并记录(
   let 保存进度 = (): void => {
     let 批次 = ++最新批次
     保存队列 = 保存队列.then(async (): Promise<void> => {
-      if (批次 !== 最新批次) return
+      if (批次 !== 最新批次 || 已停下 === true) return
       try {
-        await 保存(当前, null)
+        await 保存(当前)
       } catch (错误) {
-        // 中途进度只用于展示；最终结果保存失败时会明确报错。
+        // 中途进度只用于展示与恢复；最终结果保存失败时会明确报错。
         console.error('[say-as][writing-task] 保存进度失败:', 错误)
       }
     })
   }
 
-  let 最终IR: 写作IR | null = null
   let 结束: 写作结束
-  let 上个流程: unknown = null
   try {
-    let 运行器 = new 写作运行器({
-      作答: (请求): Promise<string> => 作答台.作答(请求),
-      日志: (信息): void => console.info(信息),
-    })
-    let 结果 = await 运行器.运行(
-      当前.request,
-      (快照) => {
-        let 新消息 = 取新增消息(快照, 全部消息.length)
-        if (快照.流程 === 上个流程 && 新消息.length === 0) return
-        if (快照.流程 !== null && 快照.流程 !== 上个流程) 当前 = { ...当前, flow: 转为展示流程(快照.流程) }
-        上个流程 = 快照.流程
-        广播(新消息)
+    let 运行器 = new 写作运行器({ 作答方: (请求): Promise<string> => 作答台.作答(请求), 抽签: 随机抽签, 同会话: true })
+    let 结果 = await 运行器.运行({
+      需求: 当前.request,
+      原正文,
+      指定,
+      恢复: 接着 === null || 接着.记录 === null ? null : { 记录: 接着.记录, 正文: 接着.正文 },
+      进度回调: (进度): void => {
+        if (已停下 === true) return
+        最新记录 = 进度.记录
+        当前 = { ...当前, flow: 转为展示流程(进度.步骤列表), text: 进度.正文 }
+        广播(转为展示消息(进度, 全部消息.length))
         保存进度()
       },
-      上次,
-    )
-    最终IR = 结果.最终IR
-    结束 = { status: '成功', text: 结果.正文, error: null }
+    })
+    最新记录 = 结果.记录
+    结束 = { status: '成功', text: 结果.text, error: null }
   } catch (错误) {
+    if (错误 instanceof 任务主动停止错误) {
+      // 进度已由暂停请求存好
+      作答台.宣布结束({ status: '未完成', text: null, error: null })
+      return
+    }
     console.error('[say-as][writing-task] 写作失败:', 错误)
-    结束 = { status: '失败', text: null, error: 错误 instanceof Error ? 错误.message : String(错误) }
+    // 已经写出的正文留着，继续任务时从它接着写
+    结束 = { status: '失败', text: 当前.text, error: 错误 instanceof Error ? 错误.message : String(错误) }
   }
 
+  已得出结果 = true
   // 智能体的提交请求可能正占着数据库锁等待结果，因此先宣布结束再存库。
   作答台.宣布结束(结束)
   await 保存队列
-  let 完成任务: 写作任务 = { ...当前, ...结束, elapsedMs: Date.now() - 开始 }
+  let 完成任务: 写作任务 = { ...当前, ...结束, elapsedMs: 计算耗时() }
   try {
-    await 保存(完成任务, 最终IR)
+    await 保存(完成任务)
     当前 = 完成任务
   } catch (错误) {
     let 原因 = 错误 instanceof Error ? 错误.message : String(错误)
@@ -325,38 +462,43 @@ async function 运行并记录(
   广播([])
 }
 
-async function 保存任务(任务: 写作任务, 最终IR: 写作IR | null, 新消息: readonly 写作消息[]): Promise<void> {
-  await 获得写作任务运行环境().后台访问数据库(async (数据库) => {
-    if (新消息.length > 0) {
-      await 数据库
-        .insertInto('writing_task_message')
-        .values(
-          新消息.map((消息) => ({
-            task_id: 任务.id,
-            seq: 消息.序号,
-            created_at: 消息.时间,
-            node_name: 消息.节点,
-            role: 消息.角色,
-            note: 消息.说明,
-            content: 消息.内容,
-          })),
-        )
-        // 上次保存可能只写成了消息，重试时跳过已有的
-        .onConflict((冲突) => 冲突.columns(['task_id', 'seq']).doNothing())
-        .execute()
-    }
+async function 写入任务(
+  数据库: Kysely<DB>,
+  { 任务, 记录, 消息 }: 任务存档,
+  仍需写入: () => boolean = () => true,
+): Promise<void> {
+  if (仍需写入() === false) return
+  if (消息.length > 0) {
     await 数据库
-      .updateTable('writing_task')
-      .set({
-        updated_at: new Date().toISOString(),
-        status: 任务.status,
-        flow: 任务.flow === null ? null : JSON.stringify(任务.flow),
-        text: 任务.text,
-        final_ir: 最终IR === null ? null : JSON.stringify(最终IR),
-        error: 任务.error,
-        elapsed_ms: 任务.elapsedMs,
-      })
-      .where('id', '=', 任务.id)
+      .insertInto('writing_task_message')
+      .values(
+        消息.map((项) => ({
+          task_id: 任务.id,
+          seq: 项.序号,
+          created_at: 项.时间,
+          node_name: 项.节点,
+          role: 项.角色,
+          note: 项.说明,
+          content: 项.内容,
+        })),
+      )
+      // 上次保存可能只写成了消息，重试时跳过已有的
+      .onConflict((冲突) => 冲突.columns(['task_id', 'seq']).doNothing())
       .execute()
-  })
+    if (仍需写入() === false) return
+  }
+  await 数据库
+    .updateTable('writing_task')
+    .set({
+      updated_at: new Date().toISOString(),
+      status: 任务.status,
+      flow: 任务.flow === null ? null : JSON.stringify(任务.flow),
+      text: 任务.text,
+      ir: 记录 === null ? null : JSON.stringify(记录),
+      error: 任务.error,
+      elapsed_ms: 任务.elapsedMs,
+    })
+    .where('id', '=', 任务.id)
+    .where('status', '=', '运行中')
+    .execute()
 }

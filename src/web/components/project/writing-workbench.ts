@@ -8,14 +8,16 @@ import {
 } from '../../../model/writing/writing-task-contract'
 import { 组件基类 } from '../../base/base'
 import { API管理器 } from '../../global/manager/api-manager'
+import { 右键菜单管理器 } from '../../global/manager/context-menu-manager'
 import { 显示确认对话框 } from '../../global/manager/dialog-manager'
-import { 信息提示 } from '../../global/manager/toast-manager'
+import { 信息提示, 成功提示 } from '../../global/manager/toast-manager'
 import { 监听写作任务 } from '../../global/manager/writing-task-manager'
 import { 创建元素 } from '../../global/tools/create-element'
 import { 滚动容器 } from '../general/base/scroll-container'
 import { 创建版本升级按钮 } from './system/offline-notice'
 import { 写作对话记录组件 } from './writing-conversation-log'
 import { 写作流程图组件 } from './writing-flow-chart'
+import { 写作正文预览组件 } from './writing-text-preview'
 
 type 发出事件类型 = {}
 type 监听事件类型 = {}
@@ -24,7 +26,15 @@ let 布局样式 = `
   .layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); height: 100%; min-height: 0; }
   .task-list { min-width: 0; min-height: 0; border-right: 1px solid var(--边框颜色); }
   .task-detail { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .task-body { display: flex; flex: 1 1 0; min-width: 0; min-height: 0; }
+  .task-body > lsby-writing-conversation-log { flex: 2 1 0; }
+  .task-body > lsby-writing-text-preview { flex: 3 1 0; border-left: 1px solid var(--边框颜色); }
+  .task-body[data-text='none'] > lsby-writing-text-preview { display: none !important; }
+  .task-body[data-text='expanded'] > lsby-writing-conversation-log { display: none !important; }
   @media (max-width: 900px) {
+    .task-body { flex-direction: column; }
+    .task-body > lsby-writing-conversation-log { flex-grow: 1; }
+    .task-body > lsby-writing-text-preview { border-left: none; border-top: 1px solid var(--边框颜色); }
     .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 28%) minmax(0, 1fr); }
     .task-list { border-right: none; border-bottom: 1px solid var(--边框颜色); }
   }
@@ -38,7 +48,7 @@ function 取状态颜色(状态: 写作任务状态): string {
       return 'var(--成功前景)'
     case '失败':
       return 'var(--错误前景)'
-    case '已中断':
+    case '未完成':
       return 'var(--警告前景)'
   }
 }
@@ -62,11 +72,18 @@ export class 写作工作台组件 extends 组件基类<发出事件类型, 监�
     children: [this.规划提示, this.流程图],
   })
   private 对话记录 = new 写作对话记录组件()
+  private 正文预览 = new 写作正文预览组件()
+  private 预览已展开 = false
+  private 内容区 = 创建元素('div', { className: 'task-body', children: [this.对话记录, this.正文预览] })
 
   public constructor() {
     super()
-    this.对话记录.style.flex = '1 1 0'
+    this.正文预览.监听发出事件('切换展开', (事件): void => {
+      this.预览已展开 = 事件.detail.已展开
+      this.更新预览()
+    })
     this.流程图.监听发出事件('点击节点', (事件): void => {
+      if (this.预览已展开 === true) this.正文预览.收起()
       if (this.对话记录.跳到节点(事件.detail.名称) === false) 信息提示('这一步还没有对话')
     })
     this.对话记录.监听发出事件('请求删除', async (事件): Promise<void> => await this.删除任务(事件.detail.任务id))
@@ -182,6 +199,8 @@ export class 写作工作台组件 extends 组件基类<发出事件类型, 监�
     this.流程图.设置流程(任务.flow)
     this.更新规划提示(任务)
     this.对话记录.追加(任务, 待加)
+    // 预览出现会改变对话栏的宽度，须在对话记录判断是否贴底之后
+    this.更新预览()
   }
 
   private 渲染列表(): void {
@@ -214,6 +233,10 @@ export class 写作工作台组件 extends 组件基类<发出事件类型, 监�
             minWidth: '0',
           },
           onclick: (): void => this.安全执行(async (): Promise<void> => await this.选中任务(任务.id)),
+          oncontextmenu: (事件): void => {
+            事件.preventDefault()
+            this.打开任务菜单(事件.clientX, 事件.clientY, 任务)
+          },
           children: [
             创建元素('span', {
               textContent: 任务.request,
@@ -242,7 +265,13 @@ export class 写作工作台组件 extends 组件基类<发出事件类型, 监�
 
   private 更新规划提示(任务: 写作任务): void {
     this.规划提示.style.display = 任务.flow === null ? 'block' : 'none'
-    this.规划提示.textContent = 任务.status === '运行中' ? '正在规划步骤' : '没有规划出步骤'
+    this.规划提示.textContent = 任务.status === '运行中' ? '正在开始' : '任务没有开始'
+  }
+
+  private 更新预览(): void {
+    let 正文 = this.当前任务?.text ?? null
+    this.内容区.dataset['text'] = 正文 === null ? 'none' : this.预览已展开 ? 'expanded' : 'shown'
+    if (正文 !== null) this.正文预览.设置正文(正文)
   }
 
   private 渲染详情(): void {
@@ -250,20 +279,73 @@ export class 写作工作台组件 extends 组件基类<发出事件类型, 监�
     if (任务 === null) {
       this.详情容器.replaceChildren(
         创建元素('div', {
-          textContent: '选中一个任务，这里会显示它的流程图、每一步的对话和成稿。',
+          textContent: '选中一个任务，这里会显示它的流程图、每一步的对话和写好的成稿。',
           style: { padding: 'var(--间距-4)', fontSize: '13px', color: 'var(--次要文字颜色)' },
         }),
       )
       return
     }
     this.更新规划提示(任务)
-    if (this.流程区.parentElement !== this.详情容器) this.详情容器.replaceChildren(this.流程区, this.对话记录)
+    this.更新预览()
+    if (this.流程区.parentElement !== this.详情容器) this.详情容器.replaceChildren(this.流程区, this.内容区)
+  }
+
+  private 打开任务菜单(x: number, y: number, 任务: 写作任务摘要): void {
+    右键菜单管理器.获得实例().显示菜单(x, y, [
+      {
+        文本: '复制任务 ID',
+        回调: async (): Promise<void> => {
+          await navigator.clipboard.writeText(任务.id)
+          成功提示('已复制任务 ID')
+        },
+      },
+      {
+        文本: '复制需求',
+        回调: async (): Promise<void> => {
+          await navigator.clipboard.writeText(任务.request)
+          成功提示('已复制需求')
+        },
+      },
+      {
+        文本: '复制成稿正文',
+        禁用: 任务.status !== '成功',
+        回调: async (): Promise<void> => {
+          let 正文 =
+            this.当前任务?.id === 任务.id
+              ? this.当前任务.text
+              : (
+                  await API管理器.请求postJson并处理错误(
+                    '/api/project/writing/task-get',
+                    { taskId: 任务.id },
+                    { 信号: this.渲染信号 },
+                  )
+                ).task.text
+          if (正文 === null) {
+            信息提示('这个任务还没有成稿')
+            return
+          }
+          await navigator.clipboard.writeText(正文)
+          成功提示('已复制成稿正文')
+        },
+      },
+      '分隔符',
+      {
+        文本: '删除任务',
+        危险: true,
+        禁用: 任务.status === '运行中',
+        回调: async (): Promise<void> => await this.删除任务(任务.id),
+      },
+    ])
   }
 
   private async 删除任务(任务id: string): Promise<void> {
     if ((await 显示确认对话框('确定删除这个任务、它的对话记录和成稿吗？删除后无法恢复。')) === false) return
     await API管理器.请求postJson并处理错误('/api/project/writing/task-delete', { taskId: 任务id })
     this.任务列表 = this.任务列表.filter((项) => 项.id !== 任务id)
+    if (this.当前id !== 任务id) {
+      this.渲染列表()
+      return
+    }
     this.当前id = null
     this.当前任务 = null
     this.对话记录.清空()

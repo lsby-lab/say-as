@@ -33,10 +33,11 @@ export type writing_task = {
     user_id: string;
     request: string;
     previous_task_id: string | null;
+    existing_text: string | null;
     status: string;
     flow: string | null;
     text: string | null;
-    final_ir: string | null;
+    ir: string | null;
     error: string | null;
     elapsed_ms: number | null;
 };
