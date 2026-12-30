@@ -5,7 +5,7 @@ import {
   type 写作任务状态,
   type 写作动态,
   type 写作消息,
-} from '../../../model/writing/writing-task-contract'
+} from '../../../model/writing/task/writing-task-contract'
 import { 组件基类 } from '../../base/base'
 import { API管理器 } from '../../global/manager/api-manager'
 import { 右键菜单管理器 } from '../../global/manager/context-menu-manager'

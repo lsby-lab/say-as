@@ -1,5 +1,9 @@
 import { z } from 'zod'
 
+export function getAllRawEnv(): Record<string, string | undefined> {
+  return {}
+}
+
 export function getRawEnv<T extends z.ZodRawShape>(schema: z.ZodObject<T>): z.infer<z.ZodObject<T>> {
   let 是否纯前端构建 = process.env['BUILD_TARGET'] === 'pure-frontend'
   let 假环境变量 = {

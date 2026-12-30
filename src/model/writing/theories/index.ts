@@ -1,7 +1,24 @@
 import type { 理论资料 } from '../theory/theory'
-import { 交锋话轮 } from './dialogue-spark'
-import { 白描省笔 } from './iceberg-sketch'
-import { 焦点递进 } from './narrative-focus'
-import { 核心铺展 } from './rhetorical-extension'
+import { 评价系统 } from './appraisal'
+import { 概念隐喻 } from './conceptual-metaphor'
+import { 冰山理论 } from './iceberg'
+import { 信息结构理论 } from './information-structure'
+import { 叙事时间视角 } from './narrative-time'
+import { 礼貌策略 } from './politeness'
+import { 修辞结构理论 } from './rhetorical-structure'
+import { 言语行为 } from './speech-act'
+import { 言语呈现尺度 } from './speech-presentation'
+import { 话轮转换 } from './turn-taking'
 
-export let 全部理论: readonly 理论资料[] = [白描省笔, 焦点递进, 核心铺展, 交锋话轮]
+export let 全部理论: readonly 理论资料[] = [
+  冰山理论,
+  评价系统,
+  信息结构理论,
+  叙事时间视角,
+  修辞结构理论,
+  概念隐喻,
+  话轮转换,
+  言语行为,
+  礼貌策略,
+  言语呈现尺度,
+]

@@ -1,12 +1,10 @@
 import type { z } from 'zod'
-import { 未通过检查说明 } from './message-note'
+import { 未通过检查说明 } from '../task/message-note'
 
 export type 作答请求 = Readonly<{
   阶段: string
   /** 同一个问题的第几次作答；大于 1 表示上次的回答没有通过检查。 */
   轮次: number
-  /** 提问自带全部背景时为 true，不需要之前的对话；为 false 时接着上一次的问答往下说。 */
-  新对话: boolean
   内容: string
   格式: 'JSON' | '文字'
 }>
@@ -16,7 +14,7 @@ export type 作答方 = (请求: 作答请求) => Promise<string>
 
 export type 对话消息 = Readonly<{ 阶段: string; 角色: '提问' | '回答'; 说明: string; 内容: string; 时间: string }>
 
-export type 提问内容 = Readonly<{ 阶段: string; 提示: string; 新对话?: boolean }>
+export type 提问内容 = Readonly<{ 阶段: string; 提示: string; 说明?: string }>
 
 let 每步最多作答 = 4
 
@@ -63,8 +61,8 @@ export class 提问器 {
     let 内容 = 问题.提示
     let 原因 = ''
     for (let 轮次 = 1; 轮次 <= 每步最多作答; 轮次++) {
-      this.记录(阶段, '提问', 轮次 === 1 ? '' : 未通过检查说明, 内容)
-      let 原文 = await this.作答方({ 阶段, 轮次, 新对话: 轮次 === 1 && 问题.新对话 !== false, 内容, 格式 })
+      this.记录(阶段, '提问', 轮次 === 1 ? (问题.说明 ?? '') : 未通过检查说明, 内容)
+      let 原文 = await this.作答方({ 阶段, 轮次, 内容, 格式 })
       this.记录(阶段, '回答', 轮次 === 1 ? '' : `第 ${String(轮次)} 次作答`, 原文)
       try {
         return 读取(原文)

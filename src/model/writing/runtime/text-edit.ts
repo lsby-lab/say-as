@@ -1,7 +1,18 @@
 import { z } from 'zod'
 
 export let 文章改动Schema = z
-  .object({ 替换列表: z.array(z.object({ 原文: z.string().min(1), 新文: z.string() }).strict()) })
+  .object({
+    替换列表: z
+      .array(
+        z
+          .object({
+            原文: z.string().min(1).describe('从稿件里逐字抄出的片段，在稿件中只出现一次'),
+            新文: z.string().describe('替换后的文字，删除该片段则填空字符串'),
+          })
+          .strict(),
+      )
+      .describe('按顺序执行的局部替换列表'),
+  })
   .strict()
 
 export let 查看结果Schema = z

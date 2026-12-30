@@ -12,10 +12,14 @@ function 解析项目根目录(): string {
   return path.resolve(当前目录, '../../..')
 }
 
-export function getRawEnv<T extends z.ZodRawShape>(schema: z.ZodObject<T>): z.infer<z.ZodObject<T>> {
+export function getAllRawEnv(): Record<string, string | undefined> {
   let 环境文件 = process.env['ENV_FILE_PATH']
   if (环境文件 === undefined || 环境文件 === '') throw new Error('缺少 ENV_FILE_PATH 环境变量')
   let 项目根目录 = 解析项目根目录()
   let 文件变量 = dotenv.parse(读取环境文件明文(项目根目录, 环境文件))
-  return schema.parse({ ...文件变量, ...process.env })
+  return { ...文件变量, ...process.env }
+}
+
+export function getRawEnv<T extends z.ZodRawShape>(schema: z.ZodObject<T>): z.infer<z.ZodObject<T>> {
+  return schema.parse(getAllRawEnv())
 }

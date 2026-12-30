@@ -1,6 +1,6 @@
-import { z } from 'zod'
+﻿import { z } from 'zod'
 import { 全局资源 } from '../../global/global'
-import { 全部理论, 理论库, type 岗位 } from '../../model/writing/index'
+import { 理论库, type 岗位 } from '../../model/writing/index'
 import {
   写作任务状态Schema,
   启动写作参数Schema,
@@ -8,7 +8,7 @@ import {
   统计流程进度,
   type 写作任务,
   type 写作结束,
-} from '../../model/writing/writing-task-contract'
+} from '../../model/writing/task/writing-task-contract'
 import type { 智能体作答台 } from './writing-agent-desk'
 import {
   列出写作任务,
@@ -25,14 +25,14 @@ export type 写作MCP工具结果 = { content: { type: 'text'; text: string }[];
 
 export type 写作MCP工具定义 = { name: string; description: string; inputSchema: Record<string, unknown> }
 
-let 库 = new 理论库(全部理论)
+let 库 = new 理论库()
 
 function 可选理论(岗: 岗位, 说明: string): z.ZodOptional<z.ZodEnum<Record<string, string>>> {
-  return z.enum(库.列出可选(岗, '全部')).optional().describe(说明)
+  return z.enum(库.列出可选(岗)).optional().describe(说明)
 }
 
 let 岗位说明: Record<岗位, string> = {
-  领头: '定切入点和整篇怎么讲',
+  切入点: '定切入点和整篇怎么讲',
   结构与衔接: '定段落顺序、节奏和过渡',
   语气与用词: '定句式、语域和用词分寸',
   内容与细节: '定取舍、留白和细节描写',
@@ -41,7 +41,7 @@ let 岗位说明: Record<岗位, string> = {
 
 let 理论参数模式 = z
   .object({
-    领头: 可选理论('领头', 岗位说明.领头),
+    切入点: 可选理论('切入点', 岗位说明.切入点),
     结构与衔接: 可选理论('结构与衔接', 岗位说明.结构与衔接),
     语气与用词: 可选理论('语气与用词', 岗位说明.语气与用词),
     内容与细节: 可选理论('内容与细节', 岗位说明.内容与细节),

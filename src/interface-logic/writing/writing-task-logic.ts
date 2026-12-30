@@ -22,7 +22,7 @@ import {
   type 写作流程,
   type 写作消息,
   type 写作结束,
-} from '../../model/writing/writing-task-contract'
+} from '../../model/writing/task/writing-task-contract'
 import type { DB, writing_task } from '../../types/db'
 import { 随机抽签 } from './draw-lots'
 import { 任务主动停止错误, 智能体作答台 } from './writing-agent-desk'
@@ -419,7 +419,7 @@ async function 运行并记录(
 
   let 结束: 写作结束
   try {
-    let 运行器 = new 写作运行器({ 作答方: (请求): Promise<string> => 作答台.作答(请求), 抽签: 随机抽签, 同会话: true })
+    let 运行器 = new 写作运行器({ 作答方: (请求): Promise<string> => 作答台.作答(请求), 抽签: 随机抽签 })
     let 结果 = await 运行器.运行({
       需求: 当前.request,
       原正文,

@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { kysely插件 } from '../../../../global/plugin'
 import { 检查登录 } from '../../../../interface-logic/check/check-login-jwt'
 import { 列出写作任务 } from '../../../../interface-logic/writing/writing-task-logic'
-import { 写作任务摘要Schema } from '../../../../model/writing/writing-task-contract'
+import { 写作任务摘要Schema } from '../../../../model/writing/task/writing-task-contract'
 
 let 接口路径 = '/api/project/writing/task-list' as const
 let 接口方法 = 'post' as const

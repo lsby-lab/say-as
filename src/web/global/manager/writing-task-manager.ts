@@ -1,5 +1,5 @@
 import { 获得环境变量 } from '../../../global/env/env'
-import { 写作动态Schema, type 写作动态 } from '../../../model/writing/writing-task-contract'
+import { 写作动态Schema, type 写作动态 } from '../../../model/writing/task/writing-task-contract'
 import { 写作任务频道名 } from '../../offline/offline-protocol'
 import { API管理器 } from './api-manager'
 

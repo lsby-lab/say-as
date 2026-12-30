@@ -1,5 +1,5 @@
 import type { 作答请求 } from '../../model/writing/index'
-import type { 写作结束 } from '../../model/writing/writing-task-contract'
+import type { 写作结束 } from '../../model/writing/task/writing-task-contract'
 
 export type 待答步骤 = { 步骤id: string; 阶段: string; 轮次: number; 提示: string }
 export type 作答台动向 = { 类型: '提问'; 步骤: 待答步骤 } | { 类型: '结束'; 结束: 写作结束 }

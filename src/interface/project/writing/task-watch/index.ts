@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { 检查登录 } from '../../../../interface-logic/check/check-login-jwt'
 import { 写作任务集线器 } from '../../../../interface-logic/writing/writing-task-logic'
 import { 集线器监听器宿主 } from '../../../../model/hub/hub-model'
-import { 写作动态Schema } from '../../../../model/writing/writing-task-contract'
+import { 写作动态Schema } from '../../../../model/writing/task/writing-task-contract'
 
 let 接口路径 = '/api/project/writing/task-watch' as const
 let 接口方法 = 'post' as const

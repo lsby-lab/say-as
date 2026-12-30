@@ -1,5 +1,5 @@
-import { 计算流程布局, type 流程位置 } from '../../../model/writing/writing-flow-layout'
-import type { 写作流程, 流程节点 } from '../../../model/writing/writing-task-contract'
+import { 计算流程布局, type 流程位置 } from '../../../model/writing/task/writing-flow-layout'
+import type { 写作流程, 流程节点 } from '../../../model/writing/task/writing-task-contract'
 import { 组件基类 } from '../../base/base'
 import { 创建SVG元素, 创建元素 } from '../../global/tools/create-element'
 

@@ -1,4 +1,4 @@
-import type { 写作流程 } from '../../../../model/writing/writing-task-contract'
+import type { 写作流程 } from '../../../../model/writing/task/writing-task-contract'
 import { 组件基类 } from '../../../base/base'
 import { 创建元素 } from '../../../global/tools/create-element'
 import { 写作流程图组件 } from '../writing-flow-chart'

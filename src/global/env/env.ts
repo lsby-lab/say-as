@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { getRawEnv } from './env-provider'
+import { getAllRawEnv, getRawEnv } from './env-provider'
 
 let 非空字符串 = z.string().refine((值): boolean => 值.trim() !== '', '不能为空')
 let 端口 = z.coerce.number().int().min(1).max(65535)
@@ -14,6 +14,41 @@ export function 获得测试MCP配置(): { 启用: false } | { 启用: true; 端
   if (配置.TEST_MCP_ENABLED === 'false') return { 启用: false }
   if (配置.TEST_MCP_PORT === '') throw new Error('启用测试 MCP 时必须设置 TEST_MCP_PORT')
   return { 启用: true, 端口: 配置.TEST_MCP_PORT }
+}
+
+export type 调试AI配置项 = Readonly<{ id: string; baseUrl: string; apiKey: string; model: string }>
+
+export function 列出调试AI配置(): 调试AI配置项[] {
+  let 全部 = getAllRawEnv()
+  let 前缀集合 = new Set<string>()
+  for (let 键 of Object.keys(全部)) {
+    if (键.endsWith('_BASE_URL')) 前缀集合.add(键.slice(0, -'_BASE_URL'.length))
+  }
+  let 结果: 调试AI配置项[] = []
+  for (let 前缀 of [...前缀集合].sort()) {
+    let baseUrl = 全部[`${前缀}_BASE_URL`]?.trim() ?? ''
+    let apiKey = 全部[`${前缀}_API_KEY`]?.trim() ?? ''
+    let model = 全部[`${前缀}_MODEL`]?.trim() ?? ''
+    if (baseUrl !== '' && apiKey !== '' && model !== '') {
+      结果.push({ id: 前缀, baseUrl, apiKey, model })
+    }
+  }
+  return 结果
+}
+
+export function 获得调试AI配置(aiId?: string): 调试AI配置项 {
+  let 列表 = 列出调试AI配置()
+  if (列表.length === 0) {
+    throw new Error('未在环境变量中找到任何成组的 *_BASE_URL / *_API_KEY / *_MODEL 配置')
+  }
+  if (aiId === undefined || aiId.trim() === '') {
+    let 首个 = 列表[0]
+    if (首个 === undefined) throw new Error('未找到可用的调试 AI 配置')
+    return 首个
+  }
+  let 命中 = 列表.find((项) => 项.id === aiId)
+  if (命中 === undefined) throw new Error(`未找到名为「${aiId}」的 AI 环境变量配置`)
+  return 命中
 }
 
 let 环境变量模式 = z

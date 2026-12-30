@@ -1,8 +1,6 @@
-import type { 写作任务, 写作消息 } from '../../../model/writing/writing-task-contract'
+import type { 写作任务, 写作消息 } from '../../../model/writing/task/writing-task-contract'
 import { 组件基类 } from '../../base/base'
-import { 成功提示 } from '../../global/manager/toast-manager'
 import { 创建元素 } from '../../global/tools/create-element'
-import { 普通按钮 } from '../general/base/base-button'
 import { 滚动容器 } from '../general/base/scroll-container'
 
 type 发出事件类型 = { 请求删除: { 任务id: string } }
@@ -142,40 +140,21 @@ export class 写作对话记录组件 extends 组件基类<发出事件类型, �
       this.更新等待文本()
       return
     }
-    let 正文 = 任务.text
-    let 按钮们: HTMLElement[] = []
-    if (正文 !== null) {
-      按钮们.push(
-        new 普通按钮({
-          文本: '复制正文',
-          点击处理函数: async (): Promise<void> => {
-            await navigator.clipboard.writeText(正文)
-            成功提示('已复制正文')
-          },
-        }),
-      )
-    }
-    按钮们.push(
-      new 普通按钮({ 文本: '删除任务', 点击处理函数: (): void => void this.派发事件('请求删除', { 任务id: 任务.id }) }),
-    )
-    let 耗时 = 任务.elapsedMs === null ? '' : `共 ${格式化耗时(任务.elapsedMs)}`
     this.结尾区.replaceChildren(
       ...(this.消息列表.length === 0
         ? [创建元素('div', { className: 'hint', textContent: '这个任务没有保存对话记录。' })]
         : []),
-      创建元素('section', {
-        className: 'result',
-        children: [
-          创建条目头(正文 === null ? 任务.status : '成稿', 耗时),
-          ...(任务.error === null
-            ? []
-            : [
+      ...(任务.error === null
+        ? []
+        : [
+            创建元素('section', {
+              className: 'result',
+              children: [
+                创建条目头(任务.status, 任务.elapsedMs === null ? '' : `共 ${格式化耗时(任务.elapsedMs)}`),
                 创建元素('article', { textContent: 任务.error, style: { color: 'var(--错误前景)', fontSize: '13px' } }),
-              ]),
-          ...(正文 === null ? [] : [创建元素('article', { textContent: 正文 })]),
-          创建元素('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 'var(--间距-2)' }, children: 按钮们 }),
-        ],
-      }),
+              ],
+            }),
+          ]),
     )
   }
 
