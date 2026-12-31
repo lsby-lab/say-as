@@ -307,7 +307,7 @@ export async function 执行自动演化循环(
       当前理由 = 新评估.reason
       死胡同列表 = []
     } else {
-      记日志(`第 ${String(step)} 步 [回退] ${String(新评估.score)} <= ${String(当前分数)} 分：${新评估.reason}`)
+      记日志(`第 ${String(step)} 步 [回退] 得分 ${String(新评估.score)}，当前 ${String(当前分数)}：${新评估.reason}`)
       步记录列表.push({
         step,
         parentSnapshotId: 当前节点id,

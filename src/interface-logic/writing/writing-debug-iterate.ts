@@ -180,7 +180,9 @@ export async function 执行数组迭代模型调用(参数: 迭代数组参数)
         return { items: 局部结果, text: null, prompt: 提问内容, rawReply: 最后回复, 说明 }
       }
       let 新数组 = [...参数.items]
-      新数组.splice(参数.targetIndex, 1, ...局部结果)
+      // 单块改写返回多条时包成一个子数组，避免一段被拆成多段；瘦身分段允许拆段
+      let 替换项: 演化数组项[] = 参数.mode !== '瘦身分段' && 局部结果.length > 1 ? [局部结果] : 局部结果
+      新数组.splice(参数.targetIndex, 1, ...替换项)
       return { items: 新数组, text: null, prompt: 提问内容, rawReply: 最后回复, 说明 }
     }
 
