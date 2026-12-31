@@ -457,6 +457,20 @@ async function 追加迭代记录到存档(
   return 快照id
 }
 
+export async function 广播自动推演日志(任务id: string | null, 文本: string): Promise<void> {
+  if (任务id === null) return
+  let 任务 = 调试任务表.get(任务id)?.任务 ?? (await 读取单条调试存档(任务id))?.task
+  if (任务 === undefined) return
+  void 调试写作集线器.广播({
+    动态: {
+      task: 任务,
+      newMessages: [
+        { 序号: -1, 节点: '自动推演', 角色: '系统', 说明: '自动推演日志', 内容: 文本, 时间: new Date().toISOString() },
+      ],
+    },
+  })
+}
+
 export async function 迭代调试数组(
   参数: 迭代数组参数,
 ): Promise<{ snapshotId: string | null; items: 演化数组项[]; text: string | null; prompt: string; rawReply: string }> {

@@ -1,3 +1,13 @@
+export { 自动演化步记录Schema, 自动演化结果Schema, 自动演化请求Schema } from './auto-evolution/auto-evolution-contract'
+export type { 自动演化步记录, 自动演化结果, 自动演化请求 } from './auto-evolution/auto-evolution-contract'
+export {
+  全部评价标签,
+  反向标签预设组,
+  展开评价标签说明,
+  正向标签预设组,
+  解析标签输入,
+} from './auto-evolution/evaluation-tags'
+export type { 单向标签预设, 标签方向, 评价标签定义 } from './auto-evolution/evaluation-tags'
 export { 全部维度 } from './dimensions/index'
 export { 不使用人格塑造, 人格库 } from './persona/persona-library'
 export { 种子词列表 } from './persona/seed-words'

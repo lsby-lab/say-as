@@ -185,7 +185,7 @@ export function 合并任务动态快照(
   let 已有 = 任务快照表.get(动态任务id) ?? []
   let 已有id = new Set(已有.map((s) => s.id))
   let 未收录 = 新增快照
-    .filter((s) => 已有id.has(s.id) === false)
+    .filter((s) => 已有id.has(s.id) === false && (已有.length === 0 || s.id !== `task_${动态任务id}`))
     .map((s) => {
       if (s.items.length > 0 || s.text === null) return s
       let 父 = 已有.find((p) => p.id === s.parentId) ?? 已有[已有.length - 1]

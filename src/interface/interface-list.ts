@@ -39,6 +39,7 @@ import _src_interface_project_is_login_index_ts from './project/is-login/index'
 import _src_interface_project_local_login_index_ts from './project/local-login/index'
 import _src_interface_project_login_index_ts from './project/login/index'
 import _src_interface_project_register_index_ts from './project/register/index'
+import _src_interface_project_writing_debug_auto_evolve_index_ts from './project/writing-debug/auto-evolve/index'
 import _src_interface_project_writing_debug_delete_snapshots_index_ts from './project/writing-debug/delete-snapshots/index'
 import _src_interface_project_writing_debug_delete_index_ts from './project/writing-debug/delete/index'
 import _src_interface_project_writing_debug_get_index_ts from './project/writing-debug/get/index'
@@ -102,6 +103,7 @@ export let interfaceApiList: 任意接口[] = [
   _src_interface_project_local_login_index_ts,
   _src_interface_project_login_index_ts,
   _src_interface_project_register_index_ts,
+  _src_interface_project_writing_debug_auto_evolve_index_ts,
   _src_interface_project_writing_debug_delete_snapshots_index_ts,
   _src_interface_project_writing_debug_delete_index_ts,
   _src_interface_project_writing_debug_get_index_ts,

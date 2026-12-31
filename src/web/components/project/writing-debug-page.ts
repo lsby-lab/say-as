@@ -5,6 +5,7 @@ import { 错误提示 } from '../../global/manager/toast-manager'
 import { 创建元素 } from '../../global/tools/create-element'
 import { 普通按钮 } from '../general/base/base-button'
 import { 写作代码编辑器组件 } from './writing-code-editor'
+import { 执行单步演化操作, 执行生成初始命题操作, 执行自动演化操作, 读取演化前置参数 } from './writing-debug-actions'
 import {
   写入本地偏好,
   创建底部Tab栏,
@@ -38,11 +39,9 @@ import {
   组装工作台主区,
   组装文件树面板,
   计算父子对比数据,
-  请求启动命题生成,
-  请求执行演化迭代,
 } from './writing-debug-panels'
 import { 写作对比视图组件 } from './writing-diff-viewer'
-import { 写作右侧演化面板组件, type 演化触发详情 } from './writing-right-panel'
+import { 写作右侧演化面板组件, type 演化触发详情, type 自动演化触发详情 } from './writing-right-panel'
 
 type 发出事件类型 = {}
 type 监听事件类型 = {}
@@ -137,6 +136,9 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
     this.对比视图.监听发出事件('关闭对比', () => this.切换对比模式(false))
     this.右侧面板.监听发出事件('触发演化', (e) => {
       void this.执行演化(e.detail)
+    })
+    this.右侧面板.监听发出事件('触发自动演化', (e) => {
+      void this.执行自动演化(e.detail)
     })
   }
 
@@ -267,77 +269,75 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
     if (this.当前任务id === null && this.任务列表[0] !== undefined) await this.打开任务(this.任务列表[0].id)
   }
 
-  private 读取请求前提(空提示: string): { 需求: string; 模型参数: ReturnType<typeof 解析调试模型参数> } | null {
-    let 需求 = (this.任务列表.find((项) => 项.id === this.当前任务id)?.request ?? this.需求输入.value).trim()
-    if (需求 === '') {
-      错误提示(空提示)
-      return null
-    }
-    let 模型参数 = this.安全读取模型参数()
-    return 模型参数 === null ? null : { 需求, 模型参数 }
-  }
-
   private async 生成初始命题(): Promise<void> {
     if (this.正在生成命题 === true) return
     let 需求 = this.需求输入.value.trim()
     let 模型参数 = 需求 === '' ? (错误提示('请先输入写作要求'), null) : this.安全读取模型参数()
     if (模型参数 === null) return
     this.正在生成命题 = true
-    this.生成按钮.设置禁用(true)
-    this.生成按钮.设置文本('生成中...')
     try {
-      let 摘要 = await 请求启动命题生成({ aiId: this.AI选择框.value, modelParams: 模型参数, request: 需求 })
-      if (摘要 === null) return
-      this.当前任务id = 摘要.id
-      this.展开任务表.add(摘要.id)
-      this.显示新建框 = false
-      this.任务列表 = [摘要, ...this.任务列表.filter((项) => 项.id !== 摘要.id)]
-      this.刷新面板显隐()
-      this.渲染文件树()
+      await 执行生成初始命题操作({
+        需求,
+        aiId: this.AI选择框.value,
+        模型参数,
+        生成按钮: this.生成按钮,
+        完成时: (摘要): void => {
+          this.当前任务id = 摘要.id
+          this.展开任务表.add(摘要.id)
+          this.显示新建框 = false
+          this.任务列表 = [摘要, ...this.任务列表.filter((项) => 项.id !== 摘要.id)]
+          this.刷新面板显隐()
+          this.渲染文件树()
+        },
+      })
     } finally {
       this.正在生成命题 = false
-      this.生成按钮.设置禁用(false)
-      this.生成按钮.设置文本('生成初始命题')
     }
   }
 
+  private 读取演化前提(): ReturnType<typeof 读取演化前置参数> {
+    return 读取演化前置参数({
+      代码编辑器: this.代码编辑器,
+      当前任务id: this.当前任务id,
+      任务列表: this.任务列表,
+      需求输入: this.需求输入,
+      安全读取模型参数: (): ReturnType<typeof 解析调试模型参数> | null => this.安全读取模型参数(),
+    })
+  }
+
   private async 执行演化(详情: 演化触发详情): Promise<void> {
-    if (this.代码编辑器.校验当前代码合法() === false) {
-      错误提示('编辑器里的 JSON 数组格式有误，请先修正')
-      return
-    }
-    let 数组 = this.代码编辑器.获取数组()
-    if (数组.length === 0) {
-      错误提示('当前数组为空')
-      return
-    }
-    let 前提 = this.读取请求前提('请先选择或新建一个任务')
-    if (前提 === null) return
-    this.右侧面板.设置演化中(true)
-    try {
-      let 已有 = this.当前任务id === null ? [] : (this.任务快照表.get(this.当前任务id) ?? [])
-      let 新快照 = await 请求执行演化迭代({
-        taskId: this.当前任务id,
-        parentSnapshotId: this.当前快照id,
-        aiId: this.AI选择框.value,
-        modelParams: 前提.模型参数,
-        request: 前提.需求,
-        items: 数组,
-        targetIndex: 详情.targetIndex,
-        mode: 详情.mode,
-        theoryHint: 详情.theoryHint,
-        instruction: 详情.instruction,
-        已有数量: 已有.length,
-      })
-      if (新快照 !== null && this.当前任务id !== null) {
-        if (this.当前快照id !== null) this.折叠快照表.delete(this.当前快照id)
-        this.任务快照表.set(this.当前任务id, [...已有, 新快照])
-        this.展开任务表.add(this.当前任务id)
-        this.打开快照(this.当前任务id, 新快照.id)
-      }
-    } finally {
-      this.右侧面板.设置演化中(false)
-    }
+    let 前置 = this.读取演化前提()
+    if (前置 === null) return
+    await 执行单步演化操作({
+      详情,
+      前置,
+      当前任务id: this.当前任务id,
+      当前快照id: this.当前快照id,
+      aiId: this.AI选择框.value,
+      右侧面板: this.右侧面板,
+      任务快照表: this.任务快照表,
+      折叠快照表: this.折叠快照表,
+      展开任务表: this.展开任务表,
+      打开快照: (tid, sid): void => this.打开快照(tid, sid),
+    })
+  }
+
+  private async 执行自动演化(详情: 自动演化触发详情): Promise<void> {
+    let 前置 = this.读取演化前提()
+    if (前置 === null) return
+    await 执行自动演化操作({
+      详情,
+      前置,
+      当前任务id: this.当前任务id,
+      当前快照id: this.当前快照id,
+      aiId: this.AI选择框.value,
+      右侧面板: this.右侧面板,
+      刷新任务与树: async (tid): Promise<void> => {
+        await 加载任务快照(tid, this.任务快照表)
+        this.渲染文件树()
+      },
+      打开快照: (tid, sid): void => this.打开快照(tid, sid),
+    })
   }
 
   private 安全读取模型参数(): ReturnType<typeof 解析调试模型参数> | null {
@@ -413,8 +413,11 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
       },
       ...this.任务列表.filter((项) => 项.id !== 动态.task.id),
     ]
-    if (动态.newMessages.length > 0) {
-      let 最新 = 合并任务动态快照(this.任务快照表, 动态.task.id, 提取任务快照列表(动态.task, 动态.newMessages))
+    let 日志消息 = 动态.newMessages.filter((m) => m.说明 === '自动推演日志')
+    for (let m of 日志消息) this.右侧面板.追加自动推演日志(m.内容, m.时间)
+    let 快照消息 = 动态.newMessages.filter((m) => m.说明 !== '自动推演日志')
+    if (快照消息.length > 0) {
+      let 最新 = 合并任务动态快照(this.任务快照表, 动态.task.id, 提取任务快照列表(动态.task, 快照消息))
       if (最新 !== null) {
         if (最新.parentId !== null) this.折叠快照表.delete(最新.parentId)
         this.展开任务表.add(动态.task.id)
