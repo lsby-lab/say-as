@@ -135,7 +135,7 @@ export let 调试页面样式 = `
   .editor-pane { flex: 1 1 0; min-height: 140px; display: flex; flex-direction: row; min-width: 0; }
   .editor-col { flex: 1 1 0; min-width: 200px; min-height: 0; display: flex; flex-direction: column; }
   .preview-col { width: 42%; min-width: 180px; flex-shrink: 0; min-height: 0; display: flex; flex-direction: column; background: var(--背景颜色); }
-  .preview-head { padding: 6px 12px; font-size: 12px; font-weight: 500; border-bottom: 1px solid var(--边框颜色); background: var(--卡片背景颜色); flex-shrink: 0; }
+  .preview-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 10px; font-size: 12px; font-weight: 500; border-bottom: 1px solid var(--边框颜色); background: var(--卡片背景颜色); flex-shrink: 0; }
   .preview-scroll { flex: 1 1 0; min-height: 0; }
   .preview-body { padding: 12px 14px; font-size: 13px; line-height: 1.75; white-space: pre-wrap; user-select: text; }
   .bottom-pane { height: 200px; min-height: 90px; flex-shrink: 0; display: flex; flex-direction: column; min-width: 0; }

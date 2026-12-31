@@ -1,6 +1,118 @@
+import { API管理器 } from '../../global/manager/api-manager'
 import { 创建元素 } from '../../global/tools/create-element'
 import { 滚动容器 } from '../general/base/scroll-container'
-import { 绑定工作台拖拽, type 演化快照, type 演化数组项 } from './writing-debug-config'
+import { 提取任务快照列表, 绑定工作台拖拽, type 本地偏好, type 演化快照, type 演化数组项 } from './writing-debug-config'
+import type { 对比数据 } from './writing-diff-viewer'
+
+export async function 加载任务快照(任务id: string, 任务快照表: Map<string, 演化快照[]>): Promise<演化快照 | undefined> {
+  if (任务快照表.has(任务id) === false) {
+    let 结果 = await API管理器.请求postJson('/api/project/writing-debug/get', { taskId: 任务id })
+    if (结果.status === 'success') {
+      let 列表 = 提取任务快照列表(结果.data.task, 结果.data.messages)
+      if (列表.length > 0) 任务快照表.set(结果.data.task.id, 列表)
+    }
+  }
+  let 快照们 = 任务快照表.get(任务id) ?? []
+  return 快照们[快照们.length - 1]
+}
+
+export function 构造演化快照(选项: {
+  id: string | null
+  序号: number
+  parentId: string | null
+  mode: string
+  targetIndex: number | null
+  items: 演化数组项[]
+  text: string | null
+  prompt: string
+  rawReply: string
+}): 演化快照 {
+  let 范围 = 选项.targetIndex === null ? '' : ` · 第${String(选项.targetIndex + 1)}块`
+  return {
+    id: 选项.id ?? `snap_${String(选项.序号)}_${String(Date.now())}`,
+    parentId: 选项.parentId,
+    标签: `${选项.mode}${范围}`,
+    时间: new Date().toLocaleTimeString(),
+    items: 选项.items,
+    text: 选项.text,
+    prompt: 选项.prompt,
+    rawReply: 选项.rawReply,
+  }
+}
+
+export function 合并任务动态快照(
+  任务快照表: Map<string, 演化快照[]>,
+  动态任务id: string,
+  新增快照: readonly 演化快照[],
+): 演化快照 | null {
+  if (新增快照.length === 0) return null
+  let 已有 = 任务快照表.get(动态任务id) ?? []
+  let 已有id = new Set(已有.map((s) => s.id))
+  let 未收录 = 新增快照.filter((s) => 已有id.has(s.id) === false)
+  if (未收录.length === 0) return null
+  任务快照表.set(动态任务id, [...已有, ...未收录])
+  return 未收录[未收录.length - 1] ?? null
+}
+
+export function 计算父子对比数据(
+  快照们: readonly 演化快照[],
+  当前id: string | null,
+  当前数组: readonly 演化数组项[],
+  已手动编辑: boolean,
+): 对比数据 | null {
+  let 当前 = 快照们.find((项) => 项.id === 当前id)
+  let 父级 = 当前?.parentId === null || 当前 === undefined ? undefined : 快照们.find((项) => 项.id === 当前.parentId)
+  if (当前 === undefined || 父级 === undefined) return null
+  return {
+    父标题: 父级.标签,
+    父数组: 父级.items,
+    父正文: 父级.text,
+    子标题: 当前.标签,
+    子数组: 当前数组,
+    子正文: 已手动编辑 ? null : 当前.text,
+  }
+}
+
+export function 恢复偏好到控件(
+  偏好: 本地偏好,
+  控件: {
+    温度输入: HTMLInputElement
+    TopP输入: HTMLInputElement
+    MaxTokens输入: HTMLInputElement
+    思考强度选择: HTMLSelectElement
+    需求输入: HTMLTextAreaElement
+  },
+): void {
+  控件.温度输入.value = 偏好.temperature ?? ''
+  控件.TopP输入.value = 偏好.topP ?? ''
+  控件.MaxTokens输入.value = 偏好.maxTokens ?? ''
+  控件.思考强度选择.value = 偏好.reasoningEffort ?? ''
+  控件.需求输入.value = 偏好.request ?? ''
+}
+
+export function 构造本地偏好(输入: {
+  aiId: string
+  旧aiId: string | undefined
+  temperature: string
+  topP: string
+  maxTokens: string
+  reasoningEffort: string
+  request: string
+}): 本地偏好 {
+  let 有效强度: 本地偏好['reasoningEffort'] =
+    输入.reasoningEffort === 'low' || 输入.reasoningEffort === 'medium' || 输入.reasoningEffort === 'high'
+      ? 输入.reasoningEffort
+      : ''
+  let aiId = 输入.aiId !== '' ? 输入.aiId : 输入.旧aiId
+  return {
+    ...(aiId !== undefined ? { aiId } : {}),
+    temperature: 输入.temperature,
+    topP: 输入.topP,
+    maxTokens: 输入.maxTokens,
+    reasoningEffort: 有效强度,
+    request: 输入.request,
+  }
+}
 
 export function 组装文件树面板(
   文件树区: HTMLElement,
@@ -20,9 +132,12 @@ export function 组装文件树面板(
 
 export function 组装工作台主区(选项: {
   文件树区: HTMLElement
+  正常编辑区: HTMLElement
   代码编辑器: HTMLElement
   预览区: HTMLElement
   预览内容: HTMLElement
+  对比按钮: HTMLElement
+  对比视图: HTMLElement
   底部区: HTMLElement
   底部Tab栏: HTMLElement
   底部内容: HTMLElement
@@ -32,7 +147,13 @@ export function 组装工作台主区(选项: {
   let 预览滚动 = new 滚动容器()
   预览滚动.className = 'preview-scroll'
   预览滚动.replaceChildren(选项.预览内容)
-  选项.预览区.replaceChildren(创建元素('div', { className: 'preview-head', textContent: '正文预览' }), 预览滚动)
+  选项.预览区.replaceChildren(
+    创建元素('div', {
+      className: 'preview-head',
+      children: [创建元素('span', { textContent: '正文预览' }), 选项.对比按钮],
+    }),
+    预览滚动,
+  )
 
   let 底部滚动 = new 滚动容器()
   底部滚动.className = 'preview-scroll'
@@ -46,13 +167,18 @@ export function 组装工作台主区(选项: {
 
   绑定工作台拖拽(左分割线, 中分割线, 底分割线, 右分割线, 选项.文件树区, 选项.预览区, 选项.底部区, 选项.右侧区)
 
+  选项.正常编辑区.className = 'editor-pane'
+  选项.正常编辑区.replaceChildren(
+    创建元素('div', { className: 'editor-col', children: 选项.代码编辑器 }),
+    中分割线,
+    选项.预览区,
+  )
+  选项.对比视图.style.display = 'none'
+
   let 中间竖排 = 创建元素('div', {
     className: 'center-split',
     children: [
-      创建元素('div', {
-        className: 'editor-pane',
-        children: [创建元素('div', { className: 'editor-col', children: 选项.代码编辑器 }), 中分割线, 选项.预览区],
-      }),
+      创建元素('div', { className: 'editor-pane', children: [选项.正常编辑区, 选项.对比视图] }),
       底分割线,
       选项.底部区,
     ],

@@ -1,7 +1,6 @@
 import { 取写作任务摘要, type 写作任务摘要, type 写作动态 } from '../../../model/writing/task/writing-task-contract'
 import { 组件基类 } from '../../base/base'
 import { API管理器 } from '../../global/manager/api-manager'
-import { 显示确认对话框 } from '../../global/manager/dialog-manager'
 import { 信息提示, 错误提示 } from '../../global/manager/toast-manager'
 import { 创建元素 } from '../../global/tools/create-element'
 import { 普通按钮 } from '../general/base/base-button'
@@ -16,7 +15,7 @@ import {
   创建调试顶栏,
   初始化全屏宿主样式,
   展示树右键菜单,
-  执行批量删除节点,
+  执行确认并批量删除,
   拍平数组为预览,
   提取任务快照列表,
   收集可见树节点键,
@@ -28,10 +27,19 @@ import {
   调试页面样式,
   连接调试实时频道,
   type 底部视图,
-  type 本地偏好,
   type 演化快照,
 } from './writing-debug-config'
-import { 组装工作台主区, 组装文件树面板 } from './writing-debug-panels'
+import {
+  加载任务快照,
+  合并任务动态快照,
+  恢复偏好到控件,
+  构造本地偏好,
+  构造演化快照,
+  组装工作台主区,
+  组装文件树面板,
+  计算父子对比数据,
+} from './writing-debug-panels'
+import { 写作对比视图组件 } from './writing-diff-viewer'
 import { 写作右侧演化面板组件, type 演化触发详情 } from './writing-right-panel'
 
 type 发出事件类型 = {}
@@ -58,6 +66,7 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
   private 显示新建框 = false
   private 显示设置 = false
   private 数组已手动编辑 = false
+  private 对比模式 = false
   private 底部Tab: 底部视图 = '演化参数'
 
   private 模型标签 = 创建元素('span', { className: 'model-badge', textContent: '正在加载 AI 配置' })
@@ -77,6 +86,9 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
   private 文件树区 = 创建元素('aside', { className: 'explorer-pane' })
 
   private 代码编辑器 = new 写作代码编辑器组件()
+  private 正常编辑区 = 创建元素('div')
+  private 对比按钮 = 创建元素('button', { type: 'button', className: 'mini-btn', textContent: '对比父版本' })
+  private 对比视图 = new 写作对比视图组件()
   private 预览内容 = 创建元素('div', { className: 'preview-body', textContent: '暂无可预览内容' })
   private 预览区 = 创建元素('div', { className: 'preview-col' })
   private 底部区 = 创建元素('section', { className: 'bottom-pane' })
@@ -119,6 +131,8 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
       this.右侧面板.设置块数(e.detail.items.length)
       this.渲染正文预览()
     })
+    this.对比按钮.onclick = (): void => this.切换对比模式(true)
+    this.对比视图.监听发出事件('关闭对比', () => this.切换对比模式(false))
     this.右侧面板.监听发出事件('触发演化', (e) => {
       void this.执行演化(e.detail)
     })
@@ -146,9 +160,12 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
     })
     let 工作台 = 组装工作台主区({
       文件树区: this.文件树区,
+      正常编辑区: this.正常编辑区,
       代码编辑器: this.代码编辑器,
       预览区: this.预览区,
       预览内容: this.预览内容,
+      对比按钮: this.对比按钮,
+      对比视图: this.对比视图,
       底部区: this.底部区,
       底部Tab栏,
       底部内容: this.底部内容,
@@ -165,31 +182,27 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
     this.渲染底部()
 
     await this.初始化数据()
-    void 连接调试实时频道({
-      信号: this.渲染信号,
-      是重连: false,
-      收到动态: (动态): void => this.收到动态(动态),
-      重连刷新: async (): Promise<void> => await this.初始化数据(),
-    })
+    let 信号 = this.渲染信号
+    let 收到动态 = (动态: 写作动态): void => this.收到动态(动态)
+    void 连接调试实时频道({ 信号, 是重连: false, 收到动态, 重连刷新: async () => await this.初始化数据() })
   }
 
   private 构建设置浮层(): void {
-    let 弹窗 = 创建设置浮层内容({
-      AI选择框: this.AI选择框,
-      温度输入: this.温度输入,
-      TopP输入: this.TopP输入,
-      MaxTokens输入: this.MaxTokens输入,
-      思考强度选择: this.思考强度选择,
-      关闭: (): void => {
-        this.显示设置 = false
-        this.刷新面板显隐()
-      },
-    })
-    this.设置遮罩.onclick = (): void => {
+    let 关闭 = (): void => {
       this.显示设置 = false
       this.刷新面板显隐()
     }
-    this.设置遮罩.replaceChildren(弹窗)
+    this.设置遮罩.onclick = 关闭
+    this.设置遮罩.replaceChildren(
+      创建设置浮层内容({
+        AI选择框: this.AI选择框,
+        温度输入: this.温度输入,
+        TopP输入: this.TopP输入,
+        MaxTokens输入: this.MaxTokens输入,
+        思考强度选择: this.思考强度选择,
+        关闭,
+      }),
+    )
   }
 
   private 刷新面板显隐(): void {
@@ -201,28 +214,25 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
   }
 
   private 恢复本地输入(): void {
-    this.温度输入.value = this.偏好.temperature ?? ''
-    this.TopP输入.value = this.偏好.topP ?? ''
-    this.MaxTokens输入.value = this.偏好.maxTokens ?? ''
-    this.思考强度选择.value = this.偏好.reasoningEffort ?? ''
-    this.需求输入.value = this.偏好.request ?? ''
+    恢复偏好到控件(this.偏好, {
+      温度输入: this.温度输入,
+      TopP输入: this.TopP输入,
+      MaxTokens输入: this.MaxTokens输入,
+      思考强度选择: this.思考强度选择,
+      需求输入: this.需求输入,
+    })
   }
 
   private 保存偏好(): void {
-    let 强度 = this.思考强度选择.value
-    let 有效强度: 本地偏好['reasoningEffort'] = 强度 === 'low' || 强度 === 'medium' || 强度 === 'high' ? 强度 : ''
-    this.偏好 = {
-      ...(this.AI选择框.value !== ''
-        ? { aiId: this.AI选择框.value }
-        : this.偏好.aiId !== undefined
-          ? { aiId: this.偏好.aiId }
-          : {}),
+    this.偏好 = 构造本地偏好({
+      aiId: this.AI选择框.value,
+      旧aiId: this.偏好.aiId,
       temperature: this.温度输入.value,
       topP: this.TopP输入.value,
       maxTokens: this.MaxTokens输入.value,
-      reasoningEffort: 有效强度,
+      reasoningEffort: this.思考强度选择.value,
       request: this.需求输入.value,
-    }
+    })
     写入本地偏好(this.偏好)
   }
 
@@ -249,15 +259,13 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
     this.更新模型标签()
     this.任务列表 = 结果.data.tasks
     this.渲染文件树()
-    if (this.当前任务id === null && this.任务列表[0] !== undefined) {
-      await this.打开任务(this.任务列表[0].id)
-    }
+    if (this.当前任务id === null && this.任务列表[0] !== undefined) await this.打开任务(this.任务列表[0].id)
   }
 
-  private 读取请求前提(空需求提示: string): { 需求: string; 模型参数: ReturnType<typeof 解析调试模型参数> } | null {
+  private 读取请求前提(空提示: string): { 需求: string; 模型参数: ReturnType<typeof 解析调试模型参数> } | null {
     let 需求 = (this.任务列表.find((项) => 项.id === this.当前任务id)?.request ?? this.需求输入.value).trim()
     if (需求 === '') {
-      错误提示(空需求提示)
+      错误提示(空提示)
       return null
     }
     let 模型参数 = this.安全读取模型参数()
@@ -267,13 +275,8 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
   private async 生成初始命题(): Promise<void> {
     if (this.正在生成命题 === true) return
     let 需求 = this.需求输入.value.trim()
-    if (需求 === '') {
-      错误提示('请先输入写作要求')
-      return
-    }
-    let 模型参数 = this.安全读取模型参数()
+    let 模型参数 = 需求 === '' ? (错误提示('请先输入写作要求'), null) : this.安全读取模型参数()
     if (模型参数 === null) return
-
     this.正在生成命题 = true
     this.生成按钮.设置禁用(true)
     this.生成按钮.设置文本('生成中...')
@@ -336,17 +339,17 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
       }
       if (this.当前任务id !== null) {
         let 已有 = this.任务快照表.get(this.当前任务id) ?? []
-        let 范围 = 详情.targetIndex === null ? '' : ` · 第${String(详情.targetIndex + 1)}块`
-        let 新快照: 演化快照 = {
-          id: 结果.data.snapshotId ?? `snap_${String(已有.length + 1)}_${String(Date.now())}`,
+        let 新快照 = 构造演化快照({
+          id: 结果.data.snapshotId,
+          序号: 已有.length + 1,
           parentId: this.当前快照id,
-          标签: `${详情.mode}${范围}`,
-          时间: new Date().toLocaleTimeString(),
+          mode: 详情.mode,
+          targetIndex: 详情.targetIndex,
           items: 结果.data.items,
           text: 结果.data.text,
           prompt: 结果.data.prompt,
           rawReply: 结果.data.rawReply,
-        }
+        })
         this.任务快照表.set(this.当前任务id, [...已有, 新快照])
         this.展开任务表.add(this.当前任务id)
         this.打开快照(this.当前任务id, 新快照.id)
@@ -379,20 +382,24 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
       return
     }
     this.展开任务表.add(任务id)
-    if (this.任务快照表.has(任务id) === false) {
-      let 结果 = await API管理器.请求postJson('/api/project/writing-debug/get', { taskId: 任务id })
-      if (结果.status === 'success') {
-        let 快照列表 = 提取任务快照列表(结果.data.task, 结果.data.messages)
-        if (快照列表.length > 0) this.任务快照表.set(结果.data.task.id, 快照列表)
-      }
+    let 最后一个 = await 加载任务快照(任务id, this.任务快照表)
+    if (最后一个 !== undefined) this.打开快照(任务id, 最后一个.id)
+    else this.渲染文件树()
+  }
+
+  private 切换对比模式(开启: boolean): void {
+    let 快照们 = this.当前任务id === null ? [] : (this.任务快照表.get(this.当前任务id) ?? [])
+    let 对比数据 = 开启
+      ? 计算父子对比数据(快照们, this.当前快照id, this.代码编辑器.获取数组(), this.数组已手动编辑)
+      : null
+    if (开启 && 对比数据 === null) {
+      错误提示('当前快照没有父版本可供对比')
+      return
     }
-    let 快照们 = this.任务快照表.get(任务id) ?? []
-    let 最后一个 = 快照们[快照们.length - 1]
-    if (最后一个 !== undefined) {
-      this.打开快照(任务id, 最后一个.id)
-    } else {
-      this.渲染文件树()
-    }
+    this.对比模式 = 对比数据 !== null
+    this.正常编辑区.style.display = this.对比模式 ? 'none' : 'flex'
+    this.对比视图.style.display = this.对比模式 ? 'block' : 'none'
+    if (对比数据 !== null) this.对比视图.设置对比数据(对比数据)
   }
 
   private 打开快照(任务id: string, 快照id: string): void {
@@ -400,10 +407,15 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
     if (快照 === undefined) return
     this.当前任务id = 任务id
     this.当前快照id = 快照id
+    let 键 = `snap:${任务id}:${快照id}`
+    this.多选节点表 = new Set([键])
+    this.多选锚点键 = 键
     this.数组已手动编辑 = false
     let 任务标题 = this.任务列表.find((t) => t.id === 任务id)?.request ?? '未命名'
+    this.对比按钮.style.display = 快照.parentId !== null ? 'inline-block' : 'none'
     this.代码编辑器.设置内容(`${任务标题.slice(0, 18)} / ${快照.标签}.json`, 快照.items)
     this.右侧面板.设置块数(快照.items.length)
+    if (this.对比模式) this.切换对比模式(快照.parentId !== null)
     this.渲染文件树()
     this.渲染正文预览()
     this.渲染底部()
@@ -412,19 +424,10 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
   private 收到动态(动态: 写作动态): void {
     this.任务列表 = [取写作任务摘要(动态.task), ...this.任务列表.filter((项) => 项.id !== 动态.task.id)]
     if (动态.task.status === '成功' && 动态.newMessages.length > 0) {
-      let 新增快照 = 提取任务快照列表(动态.task, 动态.newMessages)
-      if (新增快照.length > 0) {
-        let 已有 = this.任务快照表.get(动态.task.id) ?? []
-        let 已有id = new Set(已有.map((s) => s.id))
-        let 未收录 = 新增快照.filter((s) => 已有id.has(s.id) === false)
-        if (未收录.length > 0) {
-          this.任务快照表.set(动态.task.id, [...已有, ...未收录])
-          this.展开任务表.add(动态.task.id)
-          let 最新 = 未收录[未收录.length - 1]
-          if (最新 !== undefined && (动态.task.id === this.当前任务id || this.当前任务id === null)) {
-            this.打开快照(动态.task.id, 最新.id)
-          }
-        }
+      let 最新 = 合并任务动态快照(this.任务快照表, 动态.task.id, 提取任务快照列表(动态.task, 动态.newMessages))
+      if (最新 !== null) {
+        this.展开任务表.add(动态.task.id)
+        if (动态.task.id === this.当前任务id || this.当前任务id === null) this.打开快照(动态.task.id, 最新.id)
       }
     } else if (动态.task.id === this.当前任务id && 动态.task.status === '失败' && 动态.task.error !== null) {
       错误提示(动态.task.error)
@@ -492,10 +495,8 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
   }
 
   private async 批量删除选中(): Promise<void> {
-    if (this.多选节点表.size === 0) return
-    if ((await 显示确认对话框(`确定删除选中的 ${String(this.多选节点表.size)} 项吗？`)) === false) return
-    await 执行批量删除节点({
-      选中键: this.多选节点表,
+    await 执行确认并批量删除({
+      多选节点表: this.多选节点表,
       移除任务: (tid): void => {
         this.任务列表 = this.任务列表.filter((t) => t.id !== tid)
         this.任务快照表.delete(tid)
@@ -504,17 +505,15 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
           this.当前快照id = null
         }
       },
-      刷新任务: async (tid): Promise<void> => {
-        let res = await API管理器.请求postJson('/api/project/writing-debug/get', { taskId: tid })
-        if (res.status === 'success') this.任务快照表.set(tid, 提取任务快照列表(res.data.task, res.data.messages))
+      更新任务快照: (tid, 快照们): void => {
+        this.任务快照表.set(tid, 快照们)
       },
-      报错: (msg): void => 错误提示(msg),
+      完成后: (): void => {
+        this.渲染文件树()
+        this.渲染正文预览()
+        this.渲染底部()
+      },
     })
-    this.多选节点表.clear()
-    this.渲染文件树()
-    this.渲染正文预览()
-    this.渲染底部()
-    信息提示('删除完成')
   }
 
   private 渲染正文预览(): void {

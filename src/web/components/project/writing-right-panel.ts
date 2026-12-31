@@ -1,4 +1,5 @@
 import { 全部理论 } from '../../../model/writing/index'
+import { 预览迭代提示词 } from '../../../model/writing/runtime/iterate-prompts'
 import { 组件基类 } from '../../base/base'
 import { 创建元素 } from '../../global/tools/create-element'
 import { 普通按钮 } from '../general/base/base-button'
@@ -83,8 +84,8 @@ export class 写作右侧演化面板组件 extends 组件基类<发出事件类
   })
   private 范围选择 = 创建元素('select')
   private 理论输入 = 创建元素('input', { type: 'text', placeholder: '点选或输入理论名' })
-  private 理论详情框 = 创建元素('div', { className: 'theory-detail', textContent: '点选理论标签查看提出人与简介' })
   private 指令输入 = 创建元素('textarea', { rows: 3, placeholder: '独立指导说明（如：更冷酷、删掉枝节）' })
+  private 完整提示框 = 创建元素('div', { className: 'theory-detail' })
   private 标签按钮们 = new Map<string, HTMLButtonElement>()
   private 演化按钮: 普通按钮
 
@@ -95,7 +96,9 @@ export class 写作右侧演化面板组件 extends 组件基类<发出事件类
     this.style.minHeight = '0'
 
     this.演化按钮 = new 普通按钮({ 文本: '演化', 点击处理函数: (): void => this.点击演化() })
+    this.模式选择.onchange = (): void => this.更新提示词预览()
     this.理论输入.oninput = (): void => this.更新理论高亮与详情()
+    this.指令输入.oninput = (): void => this.更新提示词预览()
   }
 
   protected override 当加载时(): void {
@@ -133,12 +136,15 @@ export class 写作右侧演化面板组件 extends 组件基类<发出事件类
             className: 'field',
             children: [创建元素('label', { textContent: '已选理论' }), this.理论输入],
           }),
-          this.理论详情框,
           创建元素('div', {
             className: 'field',
             children: [创建元素('label', { textContent: '独立指导说明' }), this.指令输入],
           }),
           this.演化按钮,
+          创建元素('div', {
+            className: 'field',
+            children: [创建元素('label', { textContent: '完整提示词' }), this.完整提示框],
+          }),
         ],
       }),
     )
@@ -151,6 +157,7 @@ export class 写作右侧演化面板组件 extends 组件基类<发出事件类
       }),
     )
     this.设置块数(this.块总数)
+    this.更新提示词预览()
   }
 
   public 设置块数(数量: number): void {
@@ -187,15 +194,16 @@ export class 写作右侧演化面板组件 extends 组件基类<发出事件类
 
   private 更新理论高亮与详情(): void {
     let 原文 = this.理论输入.value.trim()
-    let 命中 = 全部理论.filter((项) => 原文.includes(项.名称))
     for (let [名称, 按钮] of this.标签按钮们.entries()) {
       按钮.dataset['active'] = String(原文.includes(名称))
     }
-    if (命中.length === 0) {
-      this.理论详情框.textContent = 原文 === '' ? '点选理论标签查看提出人与简介' : '当前为自定义理论或风格词'
-      return
-    }
-    this.理论详情框.textContent = 命中.map((项) => `【${项.名称}】${项.出处}\n${项.解释}`).join('\n\n')
+    this.更新提示词预览()
+  }
+
+  private 更新提示词预览(): void {
+    let 模式 = this.模式选择.value
+    if (模式 !== '瘦身分段' && 模式 !== '风格转译' && 模式 !== '抽签变体' && 模式 !== '拍平正文') return
+    this.完整提示框.textContent = 预览迭代提示词({ 模式, 理论: this.理论输入.value, 指令: this.指令输入.value })
   }
 
   private 点击演化(): void {

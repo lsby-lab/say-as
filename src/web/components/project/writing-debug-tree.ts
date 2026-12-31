@@ -1,7 +1,31 @@
 import type { 写作任务摘要 } from '../../../model/writing/task/writing-task-contract'
 import { API管理器 } from '../../global/manager/api-manager'
+import { 显示确认对话框 } from '../../global/manager/dialog-manager'
+import { 信息提示, 错误提示 } from '../../global/manager/toast-manager'
 import { 创建元素 } from '../../global/tools/create-element'
-import type { 演化快照 } from './writing-debug-config'
+import { 提取任务快照列表, type 演化快照 } from './writing-debug-config'
+
+export async function 执行确认并批量删除(选项: {
+  多选节点表: Set<string>
+  移除任务: (tid: string) => void
+  更新任务快照: (tid: string, 快照们: 演化快照[]) => void
+  完成后: () => void
+}): Promise<void> {
+  if (选项.多选节点表.size === 0) return
+  if ((await 显示确认对话框(`确定删除选中的 ${String(选项.多选节点表.size)} 项吗？`)) === false) return
+  await 执行批量删除节点({
+    选中键: 选项.多选节点表,
+    移除任务: 选项.移除任务,
+    刷新任务: async (tid): Promise<void> => {
+      let res = await API管理器.请求postJson('/api/project/writing-debug/get', { taskId: tid })
+      if (res.status === 'success') 选项.更新任务快照(tid, 提取任务快照列表(res.data.task, res.data.messages))
+    },
+    报错: (msg): void => 错误提示(msg),
+  })
+  选项.多选节点表.clear()
+  选项.完成后()
+  信息提示('删除完成')
+}
 
 export function 计算点击后多选(选项: {
   键: string
@@ -171,7 +195,7 @@ function 渲染快照子树(
     ],
   })
   文件行.dataset['selected'] = String(快照.id === 当前快照id)
-  文件行.dataset['multiSelected'] = String(多选节点表.has(节点键))
+  文件行.dataset['multiSelected'] = String(多选节点表.size > 1 && 多选节点表.has(节点键))
 
   if (有子节点 === false || 已折叠 === true) return 文件行
   return 创建元素('div', {
@@ -214,7 +238,7 @@ export function 创建文件树文件夹节点(选项: {
     ],
   })
   文件夹行.dataset['selected'] = String(选项.选中任务 && 选项.当前快照id === null)
-  文件夹行.dataset['multiSelected'] = String(选项.多选节点表.has(任务键))
+  文件夹行.dataset['multiSelected'] = String(选项.多选节点表.size > 1 && 选项.多选节点表.has(任务键))
 
   let 已有id = new Set<string>(选项.快照们.map((项) => 项.id))
   let 根快照们 = 选项.快照们.filter((项) => 项.parentId === null || 已有id.has(项.parentId) === false)
