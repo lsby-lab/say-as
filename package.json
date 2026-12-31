@@ -46,6 +46,7 @@
     "@capacitor/android": "^7.4.3",
     "@capacitor/core": "^7.4.3",
     "@capacitor/dialog": "^7.0.2",
+    "@lsby/ai-call": "^0.2.2",
     "@lsby/net-core": "^0.15.0",
     "@lsby/net-core-jwt": "^0.6.0",
     "@lsby/net-core-kysely": "^0.7.0",
@@ -65,6 +66,7 @@
     "node-schedule": "^2.1.1",
     "node-sqlite3-wasm": "^0.8.52",
     "open": "^11.0.0",
+    "openai": "5.23.2",
     "zod": "4.6.7"
   },
   "devDependencies": {

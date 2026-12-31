@@ -17,6 +17,7 @@ export let 写作记录Schema = z
   .object({
     流水线: z.enum(['新写', '修改']),
     搭配: 理论搭配Schema.nullable(),
+    种子词: z.string().nullable(),
     产物表: z.record(z.string(), 节点产物Schema),
     耗时: 耗时表Schema,
   })

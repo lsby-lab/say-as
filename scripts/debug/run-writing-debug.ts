@@ -23,6 +23,7 @@ type 参数集 = {
   maxTokens?: number
   reasoningEffort?: 'low' | 'medium' | 'high'
   theories: Record<string, string>
+  lexicon?: string
 }
 
 function 解析参数(argv: string[]): 参数集 {
@@ -39,6 +40,7 @@ function 解析参数(argv: string[]): 参数集 {
   let maxTokens: number | undefined
   let reasoningEffort: 'low' | 'medium' | 'high' | undefined
   let theories: Record<string, string> = {}
+  let lexicon: string | undefined
 
   let 理论参数映射 = new Map<string, string>([
     ['--leading', '切入点'],
@@ -88,6 +90,18 @@ function 解析参数(argv: string[]): 参数集 {
         reasoningEffort = 值
       },
     ],
+    [
+      '--lexicon',
+      (值): void => {
+        lexicon = 值
+      },
+    ],
+    [
+      '--seed',
+      (值): void => {
+        lexicon = 值
+      },
+    ],
   ])
 
   for (let i = 0; i < argv.length; i++) {
@@ -112,6 +126,7 @@ function 解析参数(argv: string[]): 参数集 {
     ...(maxTokens !== undefined ? { maxTokens } : {}),
     ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
     theories,
+    ...(lexicon !== undefined ? { lexicon } : {}),
   }
 }
 
@@ -164,6 +179,7 @@ async function 主函数(): Promise<void> {
       ...(参数.aiId !== undefined ? { aiId: 参数.aiId } : {}),
       ...(Object.keys(模型参数).length > 0 ? { modelParams: 模型参数 } : {}),
       ...(Object.keys(参数.theories).length > 0 ? { theories: 参数.theories } : {}),
+      ...(参数.lexicon !== undefined ? { lexicon: 参数.lexicon } : {}),
     }),
   })
   let 启动结果 = 启动返回Schema.parse(await 启动响应.json())

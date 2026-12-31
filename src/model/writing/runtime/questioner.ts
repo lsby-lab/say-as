@@ -1,3 +1,4 @@
+import { 从文本提取结果 } from '@lsby/ai-call'
 import type { z } from 'zod'
 import { 未通过检查说明 } from '../task/message-note'
 
@@ -44,7 +45,8 @@ export class 提问器 {
     检查: (结果: 输出) => readonly string[] = (): string[] => [],
   ): Promise<输出> {
     return this.提问(问题, 'JSON', (原文) => {
-      let 结果 = schema.parse(取出JSON(原文))
+      let 提取 = 从文本提取结果(原文, schema)
+      let 结果 = 提取 !== null ? schema.parse(提取) : schema.parse(取出JSON(原文))
       let 毛病 = 检查(结果)
       if (毛病.length > 0) throw new Error(毛病.join('\n'))
       return 结果

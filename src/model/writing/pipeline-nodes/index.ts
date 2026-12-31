@@ -1,4 +1,6 @@
+export { 生成命题节点 } from './extract-propositions'
 export { 定切入节点 } from './pick-angle'
 export { 定安排节点 } from './plan-outline'
 export { 改稿节点 } from './revise-draft'
+export { 人格塑造节点 } from './shape-persona'
 export { 写正文节点 } from './write-draft'

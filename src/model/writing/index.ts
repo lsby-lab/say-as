@@ -1,4 +1,6 @@
 export { 全部维度 } from './dimensions/index'
+export { 不使用人格塑造, 人格库 } from './persona/persona-library'
+export { 种子词列表 } from './persona/seed-words'
 export type { 流水线, 流水线节点, 节点上下文, 节点执行方式 } from './pipeline/pipeline'
 export { 修改流水线, 全部流水线, 按名称取流水线, 新写流水线 } from './pipelines/index'
 export type { 作答方, 作答请求 } from './runtime/questioner'

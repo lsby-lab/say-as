@@ -1,7 +1,11 @@
+import { 校验并复制额外请求参数, 流式请求, type 消息 } from '@lsby/ai-call'
+import OpenAI from 'openai'
 import { z } from 'zod'
 import { 列出调试AI配置, 获得环境变量, 获得调试AI配置 } from '../../global/env/env'
 import { 集线器模型 } from '../../model/hub/hub-model'
 import {
+  不使用人格塑造,
+  人格库,
   写作运行器,
   岗位列表,
   理论库,
@@ -23,7 +27,16 @@ import {
   type 写作消息,
 } from '../../model/writing/task/writing-task-contract'
 import { 随机抽签 } from './draw-lots'
+import {
+  执行数组迭代模型调用,
+  演化数组项Schema,
+  迭代数组参数Schema,
+  type 演化数组项,
+  type 迭代数组参数,
+} from './writing-debug-iterate'
 import { 保存调试存档, 删除调试存档, 读取全部调试存档, 读取单条调试存档, type 调试元信息 } from './writing-debug-store'
+
+export { 演化数组项Schema, 迭代数组参数Schema }
 
 export let 调试理论选项Schema = z
   .object({
@@ -51,6 +64,7 @@ export let 启动调试参数Schema = z
     request: z.string().trim().min(1),
     existingText: z.string().trim().min(1).nullable(),
     theories: 调试理论选项Schema.optional(),
+    lexicon: z.string().optional(),
     aiId: z.string().trim().min(1).optional(),
     modelParams: 调试模型参数Schema.optional(),
   })
@@ -59,17 +73,19 @@ export let 启动调试参数Schema = z
 export type 启动调试参数 = z.infer<typeof 启动调试参数Schema>
 
 export let 调试理论列表Schema = z
-  .object({ 岗们: z.array(z.object({ 岗位: z.string(), 可选: z.array(z.string()) }).strict()) })
+  .object({
+    岗们: z.array(z.object({ 岗位: z.string(), 可选: z.array(z.string()) }).strict()),
+    词汇底色: z.array(z.string()),
+  })
   .strict()
 
 export let 调试AI列表项Schema = z.object({ id: z.string(), model: z.string(), baseUrl: z.string() }).strict()
-
-type 对话项 = { role: 'system' | 'user' | 'assistant'; content: string }
 
 let 调试任务表 = new Map<string, { 任务: 写作任务; 消息: 写作消息[]; 元信息: 调试元信息 }>()
 let 调试停止表 = new Map<string, () => 写作任务>()
 let 最大保留条数 = 30
 let 理论库实例 = new 理论库()
+let 人格库实例 = new 人格库()
 
 export let 调试写作集线器 = new 集线器模型<{ 动态: 写作动态 }>()
 
@@ -79,9 +95,12 @@ export function 确保开发模式(): void {
   }
 }
 
-export function 列出调试理论选项(): { 岗们: { 岗位: 岗位; 可选: string[] }[] } {
+export function 列出调试理论选项(): { 岗们: { 岗位: 岗位; 可选: string[] }[]; 词汇底色: string[] } {
   确保开发模式()
-  return { 岗们: 岗位列表.map((岗) => ({ 岗位: 岗, 可选: 理论库实例.列出可选(岗) })) }
+  return {
+    岗们: 岗位列表.map((岗) => ({ 岗位: 岗, 可选: 理论库实例.列出可选(岗) })),
+    词汇底色: [不使用人格塑造, ...人格库实例.列出可选()],
+  }
 }
 
 export function 获得调试AI列表(): z.infer<typeof 调试AI列表项Schema>[] {
@@ -148,21 +167,13 @@ function 转为展示消息({ 新消息 }: 写作进度, 序号: number): 写作
   return [{ 序号, 节点: 阶段, 角色, 说明: 说明 === '' ? null : 说明, 内容, 时间 }]
 }
 
-let 接口返回Schema = z
-  .object({
-    choices: z
-      .array(z.object({ message: z.object({ content: z.string().nullable().optional() }).passthrough() }))
-      .min(1),
-  })
-  .passthrough()
-
 function 创建AI作答方(
   信号: AbortSignal,
   配置: { baseUrl: string; apiKey: string; model: string },
   模型参数?: 调试模型参数,
 ): (请求: 作答请求) => Promise<string> {
-  let 端点 = `${配置.baseUrl.replace(/\/+$/u, '')}/chat/completions`
-  let 会话消息: 对话项[] = [
+  let 客户端 = new OpenAI({ apiKey: 配置.apiKey, baseURL: 配置.baseUrl.replace(/\/+$/u, '') })
+  let 会话消息: 消息[] = [
     {
       role: 'system',
       content:
@@ -174,30 +185,25 @@ function 创建AI作答方(
     if (信号.aborted === true) throw new Error('调试任务已停止')
     会话消息.push({ role: 'user', content: 请求.内容 })
 
-    let 请求体: Record<string, unknown> = {
-      model: 配置.model,
-      messages: 会话消息,
-      ...(模型参数?.temperature !== undefined ? { temperature: 模型参数.temperature } : {}),
-      ...(模型参数?.topP !== undefined ? { top_p: 模型参数.topP } : {}),
-      ...(模型参数?.maxTokens !== undefined ? { max_tokens: 模型参数.maxTokens } : {}),
-      ...(模型参数?.reasoningEffort !== undefined ? { reasoning_effort: 模型参数.reasoningEffort } : {}),
-    }
+    let 额外参数 =
+      模型参数?.reasoningEffort === undefined
+        ? undefined
+        : 校验并复制额外请求参数({ reasoning_effort: 模型参数.reasoningEffort })
 
-    let 响应 = await fetch(端点, {
-      method: 'POST',
-      signal: 信号,
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${配置.apiKey}` },
-      body: JSON.stringify(请求体),
+    let 结果 = await 流式请求({
+      openai客户端: 客户端,
+      模型名称: 配置.model,
+      消息列表: 会话消息,
+      中断信号: 信号,
+      是否使用引导前缀: false,
+      温度: 模型参数?.temperature,
+      核采样: 模型参数?.topP,
+      最大输出token: 模型参数?.maxTokens,
+      额外请求参数: 额外参数,
     })
 
-    if (响应.ok === false) {
-      let 错误正文 = await 响应.text().catch(() => '')
-      throw new Error(`模型请求失败 (${String(响应.status)}): ${错误正文.slice(0, 300)}`)
-    }
-
-    let 原始JSON: unknown = await 响应.json()
-    let 解析 = 接口返回Schema.parse(原始JSON)
-    let 回复 = 解析.choices[0]?.message.content ?? ''
+    if (结果.已中断 === true) throw new Error('调试任务已停止')
+    let 回复 = 结果.完整文本
     if (回复.trim() === '') throw new Error('模型返回了空内容')
     会话消息.push({ role: 'assistant', content: 回复 })
     return 回复
@@ -244,6 +250,7 @@ export function 启动调试写作(参数: 启动调试参数): 写作任务 {
         接口: 元信息.baseUrl,
         模型参数: 元信息.modelParams,
         指定理论: Object.keys(元信息.theories).length > 0 ? 元信息.theories : '随机抽签',
+        人格种子词: 参数.lexicon !== undefined && 参数.lexicon !== '' ? 参数.lexicon : '随机抽签',
         模式: 元信息.existingText === null ? '从零新写' : '现有稿件改稿',
       },
       null,
@@ -260,7 +267,7 @@ export function 启动调试写作(参数: 启动调试参数): 写作任务 {
   for (let [键, 值] of 旧表.slice(0, 最大保留条数 - 1)) 调试任务表.set(键, 值)
 
   let 指定: 指定搭配 = 参数.theories ?? {}
-  void 运行调试任务(记录项, 控制器, 作答方, 参数.existingText, 指定)
+  void 运行调试任务(记录项, 控制器, 作答方, 参数.existingText, 指定, 参数.lexicon)
   return 任务
 }
 
@@ -282,12 +289,68 @@ export async function 删除调试写作(任务id: string): Promise<void> {
   await 删除调试存档(任务id)
 }
 
+export async function 删除调试快照(任务id: string, 快照id列表: readonly string[]): Promise<void> {
+  确保开发模式()
+  let 存档 = await 读取单条调试存档(任务id)
+  if (存档 === null) throw new Error('没有找到这个调试任务')
+  let 解析节点 = (提问说明: string | null, 回答序号: number): { id: string; parentId: string } => {
+    let 默认id = `hist_${任务id}_${String(回答序号)}`
+    if (提问说明 === null) return { id: 默认id, parentId: '' }
+    let 分隔 = 提问说明.indexOf('@@')
+    if (分隔 < 0) return { id: 默认id, parentId: '' }
+    let 头 = 提问说明.slice(0, 分隔).trim()
+    let 冒号 = 头.indexOf('::')
+    if (冒号 < 0) return { id: 默认id, parentId: 头 }
+    let 显式 = 头.slice(0, 冒号).trim()
+    return { id: 显式 === '' ? 默认id : 显式, parentId: 头.slice(冒号 + 2).trim() }
+  }
+  let 待删 = new Set(快照id列表)
+  let 扩展删 = true
+  while (扩展删) {
+    扩展删 = false
+    let 上一个id = ''
+    for (let i = 0; i < 存档.messages.length; i++) {
+      let 提问 = 存档.messages[i]
+      let 回答 = 存档.messages[i + 1]
+      if (提问?.角色 !== '提问' || 回答?.角色 !== '回答') continue
+      let { id: 当前id, parentId: 显式父id } = 解析节点(提问.说明, 回答.序号)
+      let 实际父id = 提问.节点 === '生成命题' ? '' : 显式父id === '' ? 上一个id : 显式父id
+      上一个id = 当前id
+      if (待删.has(当前id)) continue
+      if (实际父id !== '' && 待删.has(实际父id)) {
+        待删.add(当前id)
+        扩展删 = true
+      }
+    }
+  }
+  let 过滤后: 写作消息[] = []
+  for (let i = 0; i < 存档.messages.length; i++) {
+    let 当前 = 存档.messages[i]
+    if (当前 === undefined) continue
+    let 下一条 = 存档.messages[i + 1]
+    if (当前.角色 === '提问' && 下一条?.角色 === '回答' && 待删.has(解析节点(当前.说明, 下一条.序号).id)) {
+      i++
+      continue
+    }
+    过滤后.push(当前)
+  }
+  let 最新回答 = [...过滤后].reverse().find((m) => m.角色 === '回答')?.内容 ?? null
+  let 更新后 = { ...存档, task: { ...存档.task, text: 最新回答 }, messages: 过滤后 }
+  let 内存项 = 调试任务表.get(任务id)
+  if (内存项 !== undefined) {
+    内存项.消息 = 过滤后
+    内存项.任务 = 更新后.task
+  }
+  await 保存调试存档(更新后)
+}
+
 async function 运行调试任务(
   记录项: { 任务: 写作任务; 消息: 写作消息[]; 元信息: 调试元信息 },
   控制器: AbortController,
   作答方: (请求: 作答请求) => Promise<string>,
   原正文: string | null,
   指定: 指定搭配,
+  词汇底色: string | undefined,
 ): Promise<void> {
   let 开始 = Date.now()
   let 状态 = { 已停止: false }
@@ -324,6 +387,7 @@ async function 运行调试任务(
       需求: 记录项.任务.request,
       原正文,
       指定,
+      ...(词汇底色 !== undefined ? { 种子词: 词汇底色 } : {}),
       恢复: null,
       进度回调: (进度): void => {
         if (状态.已停止 === true) return
@@ -346,4 +410,58 @@ async function 运行调试任务(
     调试停止表.delete(记录项.任务.id)
   }
   广播([])
+}
+
+async function 追加迭代记录到存档(
+  参数: 迭代数组参数,
+  提问内容: string,
+  最后回复: string,
+  新数组: readonly 演化数组项[],
+  新正文: string | null,
+  说明: string,
+): Promise<string | null> {
+  if (参数.taskId === null) return null
+  let 现在 = new Date().toISOString()
+  let 最新文本 = 新正文 ?? JSON.stringify(新数组, null, 2)
+  let 分隔 = 说明.indexOf('@@')
+  let 头 = 分隔 >= 0 ? 说明.slice(0, 分隔).trim() : ''
+  let 冒号 = 头.indexOf('::')
+  let 显式id = 冒号 > 0 ? 头.slice(0, 冒号).trim() : ''
+  let 快照id: string | null = 显式id !== '' ? 显式id : null
+
+  let 内存项 = 调试任务表.get(参数.taskId)
+  if (内存项 !== undefined) {
+    let 起始序号 = 内存项.消息.length
+    let 新增消息: 写作消息[] = [
+      { 序号: 起始序号, 节点: 参数.mode, 角色: '提问', 说明, 内容: 提问内容, 时间: 现在 },
+      { 序号: 起始序号 + 1, 节点: 参数.mode, 角色: '回答', 说明: null, 内容: 最后回复, 时间: 现在 },
+    ]
+    内存项.消息 = [...内存项.消息, ...新增消息]
+    内存项.任务 = { ...内存项.任务, text: 最新文本 }
+    if (快照id === null) 快照id = `hist_${参数.taskId}_${String(起始序号 + 1)}`
+  }
+
+  let 存档 = await 读取单条调试存档(参数.taskId)
+  if (存档 === null) return 快照id
+  let 起始序号 = 存档.messages.length
+  if (快照id === null) 快照id = `hist_${参数.taskId}_${String(起始序号 + 1)}`
+  let 新增消息: 写作消息[] = [
+    { 序号: 起始序号, 节点: 参数.mode, 角色: '提问', 说明, 内容: 提问内容, 时间: 现在 },
+    { 序号: 起始序号 + 1, 节点: 参数.mode, 角色: '回答', 说明: null, 内容: 最后回复, 时间: 现在 },
+  ]
+  let 更新后任务 = { ...存档.task, text: 最新文本 }
+  await 保存调试存档({ ...存档, task: 更新后任务, messages: [...存档.messages, ...新增消息] }).catch((错误) => {
+    console.error('[say-as][writing-debug] 追加迭代记录失败:', 错误)
+  })
+  void 调试写作集线器.广播({ 动态: { task: 更新后任务, newMessages: 新增消息 } })
+  return 快照id
+}
+
+export async function 迭代调试数组(
+  参数: 迭代数组参数,
+): Promise<{ snapshotId: string | null; items: 演化数组项[]; text: string | null; prompt: string; rawReply: string }> {
+  确保开发模式()
+  let 结果 = await 执行数组迭代模型调用(参数)
+  let snapshotId = await 追加迭代记录到存档(参数, 结果.prompt, 结果.rawReply, 结果.items, 结果.text, 结果.说明)
+  return { snapshotId, items: 结果.items, text: 结果.text, prompt: 结果.prompt, rawReply: 结果.rawReply }
 }

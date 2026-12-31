@@ -1,5 +1,11 @@
 import { z } from 'zod'
-import type { 写作任务摘要, 写作任务状态, 写作动态 } from '../../../model/writing/task/writing-task-contract'
+import type {
+  写作任务,
+  写作任务摘要,
+  写作任务状态,
+  写作动态,
+  写作消息,
+} from '../../../model/writing/task/writing-task-contract'
 import { API管理器 } from '../../global/manager/api-manager'
 import { 创建元素 } from '../../global/tools/create-element'
 
@@ -16,6 +22,7 @@ export let 本地偏好Schema = z
     request: z.string().optional(),
     existingText: z.string().optional(),
     theories: z.record(z.string(), z.string()).optional(),
+    lexicon: z.string().optional(),
   })
   .strict()
 
@@ -65,6 +72,83 @@ export function 创建调试顶栏(模型标签: HTMLElement): HTMLElement {
       }),
     ],
   })
+}
+
+export function 创建活动栏(文件树按钮: HTMLElement, 设置按钮: HTMLElement): HTMLElement {
+  return 创建元素('div', {
+    className: 'activity-bar',
+    children: [
+      创建元素('div', { className: 'activity-group', children: [文件树按钮] }),
+      创建元素('div', { className: 'activity-group', children: [设置按钮] }),
+    ],
+  })
+}
+
+export {
+  创建对比块视图,
+  创建底部Tab栏,
+  创建设置浮层内容,
+  格式化预览文本,
+  渲染底栏面板内容,
+  type 底部视图,
+} from './writing-debug-panels'
+
+export function 创建思考强度选择框(): HTMLSelectElement {
+  return 创建元素('select', {
+    children: [
+      创建元素('option', { value: '', textContent: '默认' }),
+      创建元素('option', { value: 'low', textContent: 'low' }),
+      创建元素('option', { value: 'medium', textContent: 'medium' }),
+      创建元素('option', { value: 'high', textContent: 'high' }),
+    ],
+  })
+}
+
+export function 绑定工作台拖拽(
+  左线: HTMLElement,
+  中线: HTMLElement,
+  底线: HTMLElement,
+  右线: HTMLElement,
+  树区: HTMLElement,
+  预览区: HTMLElement,
+  底部区: HTMLElement,
+  右侧区: HTMLElement,
+): void {
+  绑定拖拽分隔条(
+    左线,
+    '水平',
+    () => 树区.getBoundingClientRect().width,
+    (w) => {
+      树区.style.width = `${String(Math.max(160, Math.min(480, w)))}px`
+    },
+  )
+  绑定拖拽分隔条(
+    中线,
+    '水平',
+    () => 预览区.getBoundingClientRect().width,
+    (w) => {
+      预览区.style.width = `${String(Math.max(180, Math.min(720, w)))}px`
+    },
+    true,
+  )
+  绑定拖拽分隔条(
+    底线,
+    '垂直',
+    () => 底部区.getBoundingClientRect().height,
+    (h) => {
+      底部区.style.height = `${String(Math.max(90, Math.min(520, h)))}px`
+    },
+    true,
+  )
+  绑定拖拽分隔条(
+    右线,
+    '水平',
+    () => 右侧区.getBoundingClientRect().width,
+    (w) => {
+      右侧区.style.width = `${String(Math.max(220, Math.min(520, w)))}px`
+    },
+    true,
+  )
 }
 
 export function 创建调试历史项(选项: {
@@ -139,6 +223,153 @@ export async function 连接调试实时频道(选项: {
   if (选项.是重连 === true) await 选项.重连刷新()
 }
 
+export type 演化数组项 = string | 演化数组项[]
+
+export type 演化快照 = Readonly<{
+  id: string
+  parentId: string | null
+  标签: string
+  时间: string
+  items: 演化数组项[]
+  text: string | null
+  prompt: string
+  rawReply: string
+}>
+
+export let 演化数组项Schema: z.ZodType<演化数组项> = z.lazy(() =>
+  z.union([z.string().min(1), z.array(演化数组项Schema).min(1)]),
+)
+export let 演化数组Schema = z.array(演化数组项Schema)
+
+export function 尝试解析数组(文本: string | null): 演化数组项[] | null {
+  if (文本 === null) return null
+  try {
+    let 解析 = 演化数组Schema.safeParse(JSON.parse(文本))
+    return 解析.success ? 解析.data : null
+  } catch {
+    return null
+  }
+}
+
+function 尝试从消息提取数组(原文: string): 演化数组项[] | null {
+  let 开始 = 原文.indexOf('{')
+  let 结束 = 原文.lastIndexOf('}')
+  if (开始 < 0 || 结束 < 开始) return 尝试解析数组(原文)
+  try {
+    let 对象 = JSON.parse(原文.slice(开始, 结束 + 1)) as Record<string, unknown>
+    let 候选 = 对象['结果数组'] ?? 对象['命题列表']
+    let 解析 = 演化数组Schema.safeParse(候选)
+    return 解析.success ? 解析.data : null
+  } catch {
+    return null
+  }
+}
+
+function 解析迭代说明(原文: string | null): { id: string | null; parentId: string | null; 文本: string } {
+  if (原文 === null || 原文 === '') return { id: null, parentId: null, 文本: '' }
+  let 分隔 = 原文.indexOf('@@')
+  if (分隔 < 0) return { id: null, parentId: null, 文本: 原文 }
+  let 前 = 原文.slice(0, 分隔).trim()
+  let 后 = 原文.slice(分隔 + 2).trim()
+  let 冒号 = 前.indexOf('::')
+  if (冒号 < 0) return { id: null, parentId: 前 === '' ? null : 前, 文本: 后 }
+  let id部分 = 前.slice(0, 冒号).trim()
+  let 父部分 = 前.slice(冒号 + 2).trim()
+  return { id: id部分 === '' ? null : id部分, parentId: 父部分 === '' ? null : 父部分, 文本: 后 }
+}
+
+export function 从消息恢复快照(任务: 写作任务, 消息列表: readonly 写作消息[]): 演化快照[] {
+  let 快照们: 演化快照[] = []
+  let 上一提问: 写作消息 | null = null
+  for (let 消息 of 消息列表) {
+    if (消息.角色 === '提问') {
+      上一提问 = 消息
+      continue
+    }
+    if (消息.角色 !== '回答' || 上一提问 === null) continue
+    let 节点名 = 上一提问.节点 ?? '生成命题'
+    let 时间 = new Date(消息.时间).toLocaleTimeString()
+    let { id: 显式id, parentId, 文本: 说明文本 } = 解析迭代说明(上一提问.说明)
+    let 快照id = 显式id ?? `hist_${任务.id}_${String(消息.序号)}`
+    let 默认父id = 快照们[快照们.length - 1]?.id ?? null
+    if (节点名 === '拍平正文') {
+      let 实际父id = parentId ?? 默认父id
+      let 父快照 = 快照们.find((s) => s.id === 实际父id) ?? 快照们[快照们.length - 1]
+      快照们.push({
+        id: 快照id,
+        parentId: 实际父id,
+        标签: 说明文本 === '' ? '拍平正文' : `拍平正文 · ${说明文本}`,
+        时间,
+        items: 父快照?.items ?? [],
+        text: 消息.内容.trim(),
+        prompt: 上一提问.内容,
+        rawReply: 消息.内容,
+      })
+      上一提问 = null
+      continue
+    }
+    let 提取 = 尝试从消息提取数组(消息.内容)
+    if (提取 !== null) {
+      let 是初始 = 节点名 === '生成命题'
+      let 基础标签 = 是初始 ? '初始命题' : 节点名
+      let 标签 = 说明文本 === '' ? 基础标签 : `${基础标签} · ${说明文本}`
+      快照们.push({
+        id: 快照id,
+        parentId: 是初始 ? null : (parentId ?? 默认父id),
+        标签,
+        时间,
+        items: 提取,
+        text: null,
+        prompt: 上一提问.内容,
+        rawReply: 消息.内容,
+      })
+    }
+    上一提问 = null
+  }
+  return 快照们
+}
+
+function 递归拼合项(项: 演化数组项): string {
+  return typeof 项 === 'string' ? 项 : 项.map(递归拼合项).join('')
+}
+
+export function 拍平数组为预览(items: readonly 演化数组项[]): string {
+  if (items.length === 0) return ''
+  let 含子数组 = items.some((项) => Array.isArray(项))
+  if (含子数组 === false) return items.map(递归拼合项).join('\n')
+  return items.map(递归拼合项).join('\n\n')
+}
+
+export function 绑定拖拽分隔条(
+  分隔条: HTMLElement,
+  方向: '水平' | '垂直',
+  开始取基准: () => number,
+  更新大小: (新值: number) => void,
+  反向 = false,
+): void {
+  分隔条.onpointerdown = (起始事件): void => {
+    起始事件.preventDefault()
+    分隔条.dataset['dragging'] = 'true'
+    分隔条.setPointerCapture(起始事件.pointerId)
+    let 起点 = 方向 === '水平' ? 起始事件.clientX : 起始事件.clientY
+    let 基准 = 开始取基准()
+    let 移动 = (事件: PointerEvent): void => {
+      let 当前 = 方向 === '水平' ? 事件.clientX : 事件.clientY
+      let 差值 = 当前 - 起点
+      更新大小(反向 ? 基准 - 差值 : 基准 + 差值)
+    }
+    let 结束 = (): void => {
+      分隔条.dataset['dragging'] = 'false'
+      分隔条.removeEventListener('pointermove', 移动)
+      分隔条.removeEventListener('pointerup', 结束)
+      分隔条.removeEventListener('pointercancel', 结束)
+    }
+    分隔条.addEventListener('pointermove', 移动)
+    分隔条.addEventListener('pointerup', 结束)
+    分隔条.addEventListener('pointercancel', 结束)
+  }
+}
+
 export function 取调试状态颜色(状态: 写作任务状态): string {
   switch (状态) {
     case '运行中':
@@ -179,78 +410,34 @@ export function 解析调试模型参数(输入: {
   }
 }
 
-export let 调试页面样式 = `
-  .root { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--背景颜色); color: var(--文字颜色); }
-  .topbar {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: var(--间距-3);
-    padding: var(--间距-2) var(--间距-4);
-    border-bottom: 1px solid var(--边框颜色);
-  }
-  .topbar-left { display: flex; align-items: center; gap: var(--间距-3); flex-wrap: wrap; }
-  .model-badge { font-size: 12px; color: var(--次要文字颜色); }
-  .model-badge[data-error='true'] { color: var(--错误前景); }
-  .nav-links { display: flex; gap: var(--间距-3); font-size: 13px; }
-  .nav-links a { color: var(--次要文字颜色); text-decoration: none; }
-  .layout { display: grid; grid-template-columns: 340px minmax(0, 1fr); flex: 1 1 0; min-height: 0; }
-  .sidebar { min-width: 0; min-height: 0; border-right: 1px solid var(--边框颜色); }
-  .sidebar-inner { display: flex; flex-direction: column; gap: var(--间距-3); padding: var(--间距-4); }
-  .field { display: flex; flex-direction: column; gap: 4px; }
-  .field label { font-size: 12px; color: var(--次要文字颜色); }
-  textarea, select, input {
-    width: 100%;
-    box-sizing: border-box;
-    padding: 7px 9px;
-    border: 1px solid var(--边框颜色);
-    border-radius: var(--圆角-中);
-    background: var(--卡片背景颜色);
-    color: var(--文字颜色);
-    font-family: inherit;
-    font-size: 13px;
-  }
-  textarea { resize: vertical; line-height: 1.5; }
-  .params-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .param-item { display: flex; flex-direction: column; gap: 3px; }
-  .param-item span { font-size: 11px; color: var(--次要文字颜色); }
-  .theory-grid { display: flex; flex-direction: column; gap: 6px; }
-  .theory-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 8px; }
-  .theory-row span { font-size: 12px; color: var(--次要文字颜色); }
-  .mode-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .action-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
-  .mode-tab {
-    padding: 6px 10px;
-    border: 1px solid var(--边框颜色);
-    border-radius: var(--圆角-中);
-    background: var(--背景颜色);
-    color: var(--文字颜色);
-    font-family: inherit;
-    font-size: 13px;
-    cursor: pointer;
-  }
-  .mode-tab[data-active='true'] { border-color: var(--主色调); background: var(--主色调-极淡); font-weight: 500; }
-  .history-list { display: flex; flex-direction: column; gap: 6px; }
-  .history-item { text-align: left; padding: 8px 10px; border-radius: var(--圆角-中); border: 1px solid var(--边框颜色); background: var(--背景颜色); color: var(--文字颜色); font-family: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-  .history-item[data-selected='true'] { border-color: var(--主色调); background: var(--主色调-极淡); }
-  .history-title { max-width: 100%; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .history-meta-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-  .history-meta { font-size: 11px; color: var(--次要文字颜色); }
-  .inline-stop { padding: 1px 6px; border: 1px solid var(--边框颜色); border-radius: var(--圆角-小); background: var(--卡片背景颜色); color: var(--错误前景); font-family: inherit; font-size: 11px; cursor: pointer; }
-  .detail { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-  .flow-area { flex-shrink: 0; padding: var(--间距-3) var(--间距-4); border-bottom: 1px solid var(--边框颜色); }
-  .flow-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; }
-  .task-body { display: flex; flex: 1 1 0; min-width: 0; min-height: 0; }
-  .task-body > lsby-writing-conversation-log { flex: 2 1 0; }
-  .task-body > lsby-writing-text-preview { flex: 3 1 0; border-left: 1px solid var(--边框颜色); }
-  .task-body[data-text='none'] > lsby-writing-text-preview { display: none !important; }
-  .task-body[data-text='expanded'] > lsby-writing-conversation-log { display: none !important; }
-  @media (max-width: 960px) {
-    .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 46%) minmax(0, 1fr); }
-    .sidebar { border-right: none; border-bottom: 1px solid var(--边框颜色); }
-    .task-body { flex-direction: column; }
-    .task-body > lsby-writing-conversation-log { flex-grow: 1; }
-    .task-body > lsby-writing-text-preview { border-left: none; border-top: 1px solid var(--边框颜色); }
-  }
-`
+export { 调试页面样式 } from './writing-debug-styles'
+
+export function 提取任务快照列表(任务: 写作任务, 消息列表: readonly 写作消息[]): 演化快照[] {
+  let 恢复 = 从消息恢复快照(任务, 消息列表)
+  if (恢复.length > 0) return 恢复
+  let 数组 = 尝试解析数组(任务.text)
+  if (数组 === null) return []
+  let 最后回答 = [...消息列表].reverse().find((m) => m.角色 === '回答')?.内容 ?? ''
+  let 最后提问 = [...消息列表].reverse().find((m) => m.角色 === '提问')?.内容 ?? ''
+  return [
+    {
+      id: `task_${任务.id}`,
+      parentId: null,
+      标签: '初始命题',
+      时间: new Date(任务.createdAt).toLocaleTimeString(),
+      items: 数组,
+      text: null,
+      prompt: 最后提问,
+      rawReply: 最后回答,
+    },
+  ]
+}
+
+export {
+  创建文件树文件夹节点,
+  展示树右键菜单,
+  执行批量删除节点,
+  收集可见树节点键,
+  计算点击后多选,
+  计算范围多选,
+} from './writing-debug-tree'

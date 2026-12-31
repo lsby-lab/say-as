@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { 人格库 } from '../persona/persona-library'
 import type { 流水线, 流水线节点, 节点上下文 } from '../pipeline/pipeline'
 import { 按名称取流水线 } from '../pipelines/index'
 import { 抽一个, 理论库, type 抽签, type 指定搭配 } from '../theory/theory-library'
@@ -29,6 +30,8 @@ export type 写作参数 = Readonly<{
   /** 在这篇稿件上修改；从零开始写时为 null。 */
   原正文: string | null
   指定: 指定搭配
+  /** 指定人格塑造的种子词；不传时随机抽签，传「不使用」时跳过人格塑造。 */
+  种子词?: string
   /** 接着之前停下的地方写。 */
   恢复: Readonly<{ 记录: 写作记录; 正文: string | null }> | null
   进度回调: (进度: 写作进度) => void
@@ -44,18 +47,20 @@ export class 写作运行器 {
   private readonly 作答方: 作答方
   private readonly 抽: 抽签
   private readonly 库 = new 理论库()
+  private readonly 人格 = new 人格库()
 
   public constructor(选项: Readonly<{ 作答方: 作答方; 抽签: 抽签 }>) {
     this.作答方 = 选项.作答方
     this.抽 = 选项.抽签
   }
 
-  public async 运行({ 需求, 原正文, 指定, 恢复, 进度回调 }: 写作参数): Promise<写作结果> {
+  public async 运行({ 需求, 原正文, 指定, 种子词, 恢复, 进度回调 }: 写作参数): Promise<写作结果> {
     if (需求.trim() === '') throw new Error('写作需求不能为空')
     let 流水线 = 按名称取流水线(恢复?.记录.流水线 ?? (原正文 === null ? '新写' : '修改'))
     let 初始记录: 写作记录 = 恢复?.记录 ?? {
       流水线: 流水线.名称,
       搭配: 流水线.需要维度 ? this.库.选用(指定, this.抽) : null,
+      种子词: 流水线.需要维度 ? this.人格.选用种子词(种子词, this.抽) : null,
       产物表: {},
       耗时: {},
     }
@@ -115,6 +120,8 @@ class 流水线执行器 {
     this.通知(null)
     for (let 节点 of this.资料.流水线.节点列表) {
       if (this.记录.产物表[节点.名称] !== undefined) continue
+      let 预备上下文 = this.构造上下文()
+      if (节点.是否跳过?.(预备上下文) === true) continue
       await this.做一步(节点.名称, async () => {
         let 上下文 = this.构造上下文()
         let 提示 = 节点.构建提问(上下文)
@@ -165,6 +172,12 @@ class 流水线执行器 {
         let 内容 = await this.问.问文字(构建问题(提示), 清理)
         return { 类型: '文本', 内容 }
       }
+      case 'JSON': {
+        let 实际提示 = 附加JSON格式要求(提示, 方式.模式)
+        let 结果: unknown = await this.问.问JSON(构建问题(实际提示), 方式.模式)
+        let 内容 = 方式.格式化 === undefined ? JSON.stringify(结果, null, 2) : 方式.格式化(结果)
+        return { 类型: '文本', 内容 }
+      }
       case '改写': {
         let 原文 = 方式.原文来源(上下文)
         let 改后 = 原文
@@ -181,6 +194,7 @@ class 流水线执行器 {
   private 构造上下文(): 节点上下文 {
     let { 需求, 原正文, 库 } = this.资料
     let 搭配 = this.记录.搭配
+    let 种子词 = this.记录.种子词
     let 必须有搭配 = (): NonNullable<typeof 搭配> => {
       if (搭配 === null) throw new Error('当前流水线没有配置理论搭配')
       return 搭配
@@ -190,6 +204,7 @@ class 流水线执行器 {
       原正文,
       当前正文: this.正文,
       搭配,
+      种子词,
       取维度做法: (方面列表): string => 库.写做法(必须有搭配(), 方面列表),
       取理论提示: (岗位): string => {
         if (岗位 !== '切入点') throw new Error('当前仅支持取切入点理论提示')
@@ -226,17 +241,19 @@ class 流水线执行器 {
 
   private 描述步骤(): 步骤进度[] {
     let 上下文 = this.构造上下文()
-    return this.资料.流水线.节点列表.map((节点) => {
-      let 产物 = this.记录.产物表[节点.名称]
-      let 参数 = 节点.构建参数 === undefined ? {} : 节点.构建参数(上下文, 产物)
-      return {
-        名称: 节点.名称,
-        用途: 节点.用途,
-        参数,
-        状态: this.当前?.名称 === 节点.名称 ? this.当前.状态 : 产物 !== undefined ? '完成' : '等待',
-        耗时毫秒: this.记录.耗时[节点.名称] ?? null,
-      }
-    })
+    return this.资料.流水线.节点列表
+      .filter((节点) => 节点.是否跳过?.(上下文) !== true)
+      .map((节点) => {
+        let 产物 = this.记录.产物表[节点.名称]
+        let 参数 = 节点.构建参数 === undefined ? {} : 节点.构建参数(上下文, 产物)
+        return {
+          名称: 节点.名称,
+          用途: 节点.用途,
+          参数,
+          状态: this.当前?.名称 === 节点.名称 ? this.当前.状态 : 产物 !== undefined ? '完成' : '等待',
+          耗时毫秒: this.记录.耗时[节点.名称] ?? null,
+        }
+      })
   }
 }
 
