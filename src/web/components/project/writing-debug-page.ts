@@ -1,7 +1,7 @@
-import { 取写作任务摘要, type 写作任务摘要, type 写作动态 } from '../../../model/writing/task/writing-task-contract'
+import { type 写作任务摘要, type 写作动态 } from '../../../model/writing/task/writing-task-contract'
 import { 组件基类 } from '../../base/base'
 import { API管理器 } from '../../global/manager/api-manager'
-import { 信息提示, 错误提示 } from '../../global/manager/toast-manager'
+import { 错误提示 } from '../../global/manager/toast-manager'
 import { 创建元素 } from '../../global/tools/create-element'
 import { 普通按钮 } from '../general/base/base-button'
 import { 写作代码编辑器组件 } from './writing-code-editor'
@@ -14,15 +14,12 @@ import {
   创建设置浮层内容,
   创建调试顶栏,
   初始化全屏宿主样式,
-  展示树右键菜单,
   执行确认并批量删除,
   拍平数组为预览,
   提取任务快照列表,
-  收集可见树节点键,
   格式化预览文本,
   渲染底栏面板内容,
   解析调试模型参数,
-  计算点击后多选,
   读取本地偏好,
   调试页面样式,
   连接调试实时频道,
@@ -32,12 +29,17 @@ import {
 import {
   加载任务快照,
   合并任务动态快照,
+  同步面板显隐,
+  处理打开右键菜单,
+  处理树点击事件,
   恢复偏好到控件,
+  更新模型徽章,
   构造本地偏好,
-  构造演化快照,
   组装工作台主区,
   组装文件树面板,
   计算父子对比数据,
+  请求启动命题生成,
+  请求执行演化迭代,
 } from './writing-debug-panels'
 import { 写作对比视图组件 } from './writing-diff-viewer'
 import { 写作右侧演化面板组件, type 演化触发详情 } from './writing-right-panel'
@@ -206,11 +208,16 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
   }
 
   private 刷新面板显隐(): void {
-    this.文件树按钮.dataset['active'] = String(this.显示文件树)
-    this.设置按钮.dataset['active'] = String(this.显示设置)
-    this.文件树区.dataset['hidden'] = String(this.显示文件树 === false)
-    this.新建区.dataset['hidden'] = String(this.显示新建框 === false)
-    this.设置遮罩.dataset['hidden'] = String(this.显示设置 === false)
+    同步面板显隐({
+      显示文件树: this.显示文件树,
+      显示设置: this.显示设置,
+      显示新建框: this.显示新建框,
+      文件树按钮: this.文件树按钮,
+      设置按钮: this.设置按钮,
+      文件树区: this.文件树区,
+      新建区: this.新建区,
+      设置遮罩: this.设置遮罩,
+    })
   }
 
   private 恢复本地输入(): void {
@@ -237,9 +244,7 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
   }
 
   private 更新模型标签(): void {
-    let 当前 = this.AI列表.find((项) => 项.id === this.AI选择框.value)
-    this.模型标签.dataset['error'] = 'false'
-    this.模型标签.textContent = 当前 === undefined ? '未检测到 AI 配置' : `${当前.model} · ${当前.baseUrl}`
+    更新模型徽章(this.模型标签, this.AI列表, this.AI选择框.value)
   }
 
   private async 初始化数据(): Promise<void> {
@@ -281,24 +286,14 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
     this.生成按钮.设置禁用(true)
     this.生成按钮.设置文本('生成中...')
     try {
-      let 结果 = await API管理器.请求postJson('/api/project/writing-debug/start', {
-        aiId: this.AI选择框.value,
-        modelParams: 模型参数,
-        request: 需求,
-        existingText: null,
-        theories: {},
-      })
-      if (结果.status !== 'success') {
-        错误提示(结果.data)
-        return
-      }
-      this.当前任务id = 结果.data.task.id
-      this.展开任务表.add(结果.data.task.id)
-      this.任务列表 = [取写作任务摘要(结果.data.task), ...this.任务列表.filter((项) => 项.id !== 结果.data.task.id)]
+      let 摘要 = await 请求启动命题生成({ aiId: this.AI选择框.value, modelParams: 模型参数, request: 需求 })
+      if (摘要 === null) return
+      this.当前任务id = 摘要.id
+      this.展开任务表.add(摘要.id)
       this.显示新建框 = false
+      this.任务列表 = [摘要, ...this.任务列表.filter((项) => 项.id !== 摘要.id)]
       this.刷新面板显隐()
       this.渲染文件树()
-      信息提示('已启动初始命题生成')
     } finally {
       this.正在生成命题 = false
       this.生成按钮.设置禁用(false)
@@ -318,10 +313,10 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
     }
     let 前提 = this.读取请求前提('请先选择或新建一个任务')
     if (前提 === null) return
-
     this.右侧面板.设置演化中(true)
     try {
-      let 结果 = await API管理器.请求postJson('/api/project/writing-debug/iterate', {
+      let 已有 = this.当前任务id === null ? [] : (this.任务快照表.get(this.当前任务id) ?? [])
+      let 新快照 = await 请求执行演化迭代({
         taskId: this.当前任务id,
         parentSnapshotId: this.当前快照id,
         aiId: this.AI选择框.value,
@@ -332,29 +327,14 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
         mode: 详情.mode,
         theoryHint: 详情.theoryHint,
         instruction: 详情.instruction,
+        已有数量: 已有.length,
       })
-      if (结果.status !== 'success') {
-        错误提示(结果.data)
-        return
-      }
-      if (this.当前任务id !== null) {
-        let 已有 = this.任务快照表.get(this.当前任务id) ?? []
-        let 新快照 = 构造演化快照({
-          id: 结果.data.snapshotId,
-          序号: 已有.length + 1,
-          parentId: this.当前快照id,
-          mode: 详情.mode,
-          targetIndex: 详情.targetIndex,
-          items: 结果.data.items,
-          text: 结果.data.text,
-          prompt: 结果.data.prompt,
-          rawReply: 结果.data.rawReply,
-        })
+      if (新快照 !== null && this.当前任务id !== null) {
+        if (this.当前快照id !== null) this.折叠快照表.delete(this.当前快照id)
         this.任务快照表.set(this.当前任务id, [...已有, 新快照])
         this.展开任务表.add(this.当前任务id)
         this.打开快照(this.当前任务id, 新快照.id)
       }
-      信息提示(`${详情.mode}完成`)
     } finally {
       this.右侧面板.设置演化中(false)
     }
@@ -407,10 +387,10 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
     if (快照 === undefined) return
     this.当前任务id = 任务id
     this.当前快照id = 快照id
+    this.数组已手动编辑 = false
     let 键 = `snap:${任务id}:${快照id}`
     this.多选节点表 = new Set([键])
     this.多选锚点键 = 键
-    this.数组已手动编辑 = false
     let 任务标题 = this.任务列表.find((t) => t.id === 任务id)?.request ?? '未命名'
     this.对比按钮.style.display = 快照.parentId !== null ? 'inline-block' : 'none'
     this.代码编辑器.设置内容(`${任务标题.slice(0, 18)} / ${快照.标签}.json`, 快照.items)
@@ -422,13 +402,30 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
   }
 
   private 收到动态(动态: 写作动态): void {
-    this.任务列表 = [取写作任务摘要(动态.task), ...this.任务列表.filter((项) => 项.id !== 动态.task.id)]
-    if (动态.task.status === '成功' && 动态.newMessages.length > 0) {
+    this.任务列表 = [
+      {
+        id: 动态.task.id,
+        request: 动态.task.request,
+        previousTaskId: 动态.task.previousTaskId,
+        status: 动态.task.status,
+        createdAt: 动态.task.createdAt,
+        elapsedMs: 动态.task.elapsedMs,
+      },
+      ...this.任务列表.filter((项) => 项.id !== 动态.task.id),
+    ]
+    if (动态.newMessages.length > 0) {
       let 最新 = 合并任务动态快照(this.任务快照表, 动态.task.id, 提取任务快照列表(动态.task, 动态.newMessages))
       if (最新 !== null) {
+        if (最新.parentId !== null) this.折叠快照表.delete(最新.parentId)
         this.展开任务表.add(动态.task.id)
         if (动态.task.id === this.当前任务id || this.当前任务id === null) this.打开快照(动态.task.id, 最新.id)
       }
+    } else if (动态.task.status === '成功' && (this.任务快照表.get(动态.task.id)?.length ?? 0) === 0) {
+      void 加载任务快照(动态.task.id, this.任务快照表).then((最新) => {
+        if (最新 === undefined) return
+        this.展开任务表.add(动态.task.id)
+        if (动态.task.id === this.当前任务id || this.当前任务id === null) this.打开快照(动态.task.id, 最新.id)
+      })
     } else if (动态.task.id === this.当前任务id && 动态.task.status === '失败' && 动态.task.error !== null) {
       错误提示(动态.task.error)
     }
@@ -461,58 +458,51 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
   }
 
   private 处理树节点点击(键: string, 事件: MouseEvent, 默认打开: () => void): void {
-    this.右键菜单.dataset['hidden'] = 'true'
-    let 结果 = 计算点击后多选({
+    this.多选锚点键 = 处理树点击事件({
       键,
       事件,
+      菜单: this.右键菜单,
       多选节点表: this.多选节点表,
       锚点: this.多选锚点键,
-      可见键: (): string[] => 收集可见树节点键(this.任务列表, this.展开任务表, this.任务快照表, this.折叠快照表),
+      任务列表: this.任务列表,
+      展开任务表: this.展开任务表,
+      任务快照表: this.任务快照表,
+      折叠快照表: this.折叠快照表,
+      默认打开,
+      重绘: (): void => this.渲染文件树(),
     })
-    this.多选锚点键 = 结果.锚点
-    if (结果.需要打开 === true) 默认打开()
-    else this.渲染文件树()
   }
 
   private 打开右键菜单(键: string, 事件: MouseEvent): void {
-    事件.preventDefault()
-    事件.stopPropagation()
-    if (this.多选节点表.has(键) === false) {
-      this.多选节点表 = new Set([键])
-      this.多选锚点键 = 键
-      this.渲染文件树()
-    }
-    let 节点id = 键.startsWith('task:') ? 键.slice(5) : (键.split(':')[2] ?? 键)
-    展示树右键菜单(
-      this.右键菜单,
+    处理打开右键菜单({
+      键,
       事件,
-      this.多选节点表.size,
-      () => {
-        void navigator.clipboard.writeText(节点id).then(() => 信息提示(`已复制 ID：${节点id}`))
-      },
-      () => void this.批量删除选中(),
-    )
-  }
-
-  private async 批量删除选中(): Promise<void> {
-    await 执行确认并批量删除({
       多选节点表: this.多选节点表,
-      移除任务: (tid): void => {
-        this.任务列表 = this.任务列表.filter((t) => t.id !== tid)
-        this.任务快照表.delete(tid)
-        if (this.当前任务id === tid) {
-          this.当前任务id = null
-          this.当前快照id = null
-        }
-      },
-      更新任务快照: (tid, 快照们): void => {
-        this.任务快照表.set(tid, 快照们)
-      },
-      完成后: (): void => {
+      菜单: this.右键菜单,
+      更新选中: (锚点): void => {
+        this.多选锚点键 = 锚点
         this.渲染文件树()
-        this.渲染正文预览()
-        this.渲染底部()
       },
+      触发删除: (): void =>
+        void 执行确认并批量删除({
+          多选节点表: this.多选节点表,
+          移除任务: (tid): void => {
+            this.任务列表 = this.任务列表.filter((t) => t.id !== tid)
+            this.任务快照表.delete(tid)
+            if (this.当前任务id === tid) {
+              this.当前任务id = null
+              this.当前快照id = null
+            }
+          },
+          更新任务快照: (tid, 快照们): void => {
+            this.任务快照表.set(tid, 快照们)
+          },
+          完成后: (): void => {
+            this.渲染文件树()
+            this.渲染正文预览()
+            this.渲染底部()
+          },
+        }),
     })
   }
 
@@ -530,6 +520,8 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
   private 渲染底部(): void {
     let 快照们 = this.当前任务id === null ? [] : (this.任务快照表.get(this.当前任务id) ?? [])
     let 当前快照 = 快照们.find((项) => 项.id === this.当前快照id)
-    渲染底栏面板内容(this.底部Tab, this.底部Tab按钮们, this.底部内容, 当前快照)
+    渲染底栏面板内容(this.底部Tab, this.底部Tab按钮们, this.底部内容, 当前快照, 快照们, (sid) => {
+      if (this.当前任务id !== null) this.打开快照(this.当前任务id, sid)
+    })
   }
 }

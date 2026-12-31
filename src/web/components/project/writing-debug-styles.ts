@@ -172,6 +172,25 @@ export let 调试页面样式 = `
   .diff-box { display: flex; flex-direction: column; gap: 10px; }
   .diff-block { padding: 8px 10px; border-radius: var(--圆角-小); border: 1px solid var(--边框颜色); background: var(--卡片背景颜色); font-size: 12px; line-height: 1.6; white-space: pre-wrap; }
   .diff-label { font-size: 11px; color: var(--次要文字颜色); margin-bottom: 4px; }
+  .flow-track { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 0; }
+  .flow-node {
+    padding: 6px 10px;
+    border: 1px solid var(--边框颜色);
+    border-radius: var(--圆角-小);
+    background: var(--卡片背景颜色);
+    color: var(--文字颜色);
+    font-family: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .flow-node:hover { border-color: var(--主色调); }
+  .flow-node[data-active='true'] { border-color: var(--主色调); background: var(--主色调-极淡); font-weight: 500; }
+  .flow-node-sub { font-size: 10px; color: var(--次要文字颜色); }
+  .flow-arrow { font-size: 13px; color: var(--次要文字颜色); user-select: none; }
 
   textarea, select, input {
     width: 100%;
