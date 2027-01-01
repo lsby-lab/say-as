@@ -36,11 +36,10 @@ export let 自动演化步记录Schema = z
     snapshotId: z.string().nullable(),
     mode: z.enum(['瘦身分段', '风格转译']),
     theoryHint: z.string(),
-    targetIndex: z.number().int().nonnegative().nullable(),
     instruction: z.string(),
-    decisionReason: z.string(),
     score: z.number().int().min(0).max(100),
-    evalReason: z.string(),
+    passed: z.boolean(),
+    feedback: z.string(),
     action: z.enum(['前进', '回退', '达标结束']),
   })
   .strict()
@@ -49,7 +48,7 @@ export type 自动演化步记录 = z.infer<typeof 自动演化步记录Schema>
 export let 自动演化结果Schema = z
   .object({
     initialScore: z.number().int().min(0).max(100),
-    initialReason: z.string(),
+    initialFeedback: z.string(),
     bestSnapshotId: z.string().nullable(),
     bestScore: z.number().int().min(0).max(100),
     bestItems: z.array(自动演化数组项Schema),

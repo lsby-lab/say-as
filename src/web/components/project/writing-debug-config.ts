@@ -225,6 +225,16 @@ export async function 连接调试实时频道(选项: {
 
 export type 演化数组项 = string | 演化数组项[]
 
+export type 快照评审信息 = Readonly<{
+  step: number
+  action: '初始评估' | '前进' | '回退' | '达标结束'
+  score: number
+  passed: boolean
+  feedback: string
+  prompt: string
+  rawReply: string
+}>
+
 export type 演化快照 = Readonly<{
   id: string
   parentId: string | null
@@ -234,7 +244,36 @@ export type 演化快照 = Readonly<{
   text: string | null
   prompt: string
   rawReply: string
+  evalInfo?: 快照评审信息
 }>
+
+let 评审内容Schema = z.object({
+  snapshotId: z.string(),
+  step: z.number(),
+  action: z.enum(['初始评估', '前进', '回退', '达标结束']),
+  score: z.number(),
+  passed: z.boolean(),
+  feedback: z.string(),
+  prompt: z.string(),
+  rawReply: z.string(),
+})
+
+export function 提取评审映射(消息列表: readonly 写作消息[]): Map<string, 快照评审信息> {
+  let 映射 = new Map<string, 快照评审信息>()
+  for (let 消息 of 消息列表) {
+    if (消息.节点 !== '评审会话' || 消息.角色 !== '系统') continue
+    try {
+      let 解析 = 评审内容Schema.safeParse(JSON.parse(消息.内容))
+      if (解析.success === true) {
+        let { snapshotId, step, action, score, passed, feedback, prompt, rawReply } = 解析.data
+        映射.set(snapshotId, { step, action, score, passed, feedback, prompt, rawReply })
+      }
+    } catch {
+      // 忽略格式异常的评审消息
+    }
+  }
+  return 映射
+}
 
 export let 演化数组项Schema: z.ZodType<演化数组项> = z.lazy(() =>
   z.union([z.string().min(1), z.array(演化数组项Schema).min(1)]),
@@ -279,6 +318,7 @@ function 解析迭代说明(原文: string | null): { id: string | null; parentI
 }
 
 export function 从消息恢复快照(任务: 写作任务, 消息列表: readonly 写作消息[]): 演化快照[] {
+  let 评审表 = 提取评审映射(消息列表)
   let 快照们: 演化快照[] = []
   let 上一提问: 写作消息 | null = null
   for (let 消息 of 消息列表) {
@@ -291,6 +331,7 @@ export function 从消息恢复快照(任务: 写作任务, 消息列表: readon
     let 时间 = new Date(消息.时间).toLocaleTimeString()
     let { id: 显式id, parentId, 文本: 说明文本 } = 解析迭代说明(上一提问.说明)
     let 快照id = 显式id ?? `hist_${任务.id}_${String(消息.序号)}`
+    let 评审 = 评审表.get(快照id)
     let 默认父id = 快照们[快照们.length - 1]?.id ?? null
     if (节点名 === '拍平正文') {
       let 实际父id = parentId ?? 默认父id
@@ -304,6 +345,7 @@ export function 从消息恢复快照(任务: 写作任务, 消息列表: readon
         text: 消息.内容.trim(),
         prompt: 上一提问.内容,
         rawReply: 消息.内容,
+        ...(评审 === undefined ? {} : { evalInfo: 评审 }),
       })
       上一提问 = null
       continue
@@ -322,6 +364,7 @@ export function 从消息恢复快照(任务: 写作任务, 消息列表: readon
         text: null,
         prompt: 上一提问.内容,
         rawReply: 消息.内容,
+        ...(评审 === undefined ? {} : { evalInfo: 评审 }),
       })
     }
     上一提问 = null
@@ -329,7 +372,7 @@ export function 从消息恢复快照(任务: 写作任务, 消息列表: readon
   return 快照们
 }
 
-function 递归拼合项(项: 演化数组项): string {
+export function 递归拼合项(项: 演化数组项): string {
   return typeof 项 === 'string' ? 项 : 项.map(递归拼合项).join('')
 }
 

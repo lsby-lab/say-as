@@ -9,12 +9,7 @@ import { 滚动容器 } from '../general/base/scroll-container'
 export type 演化数组项 = string | string[]
 export type 迭代操作模式 = '瘦身分段' | '风格转译' | '抽签变体' | '拍平正文'
 
-export type 迭代触发详情 = Readonly<{
-  mode: 迭代操作模式
-  targetIndex: number | null
-  theoryHint: string
-  instruction: string
-}>
+export type 迭代触发详情 = Readonly<{ mode: 迭代操作模式; theoryHint: string; instruction: string }>
 
 type 发出事件类型 = { 数组变更: { items: 演化数组项[] }; 触发迭代: 迭代触发详情 }
 type 监听事件类型 = {}
@@ -316,12 +311,7 @@ export class 写作数组画布组件 extends 组件基类<发出事件类型, �
     }
     let 模式 = this.模式选择.value
     if (模式 !== '瘦身分段' && 模式 !== '风格转译' && 模式 !== '抽签变体' && 模式 !== '拍平正文') return
-    this.派发事件('触发迭代', {
-      mode: 模式,
-      targetIndex: this.选中块索引,
-      theoryHint: this.理论输入.value,
-      instruction: this.指令输入.value,
-    })
+    this.派发事件('触发迭代', { mode: 模式, theoryHint: this.理论输入.value, instruction: this.指令输入.value })
   }
 
   private 渲染画布(): void {

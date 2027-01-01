@@ -1,11 +1,13 @@
-import type { 写作任务摘要 } from '../../../model/writing/task/writing-task-contract'
+import type { 写作任务摘要, 写作任务类型, 写作消息 } from '../../../model/writing/task/writing-task-contract'
 import { API管理器 } from '../../global/manager/api-manager'
 import { 信息提示, 错误提示 } from '../../global/manager/toast-manager'
 import { 创建元素 } from '../../global/tools/create-element'
 import { 滚动容器 } from '../general/base/scroll-container'
 import {
+  创建文件树文件夹节点,
   展示树右键菜单,
   提取任务快照列表,
+  提取评审映射,
   收集可见树节点键,
   绑定工作台拖拽,
   计算点击后多选,
@@ -14,6 +16,46 @@ import {
   type 演化数组项,
 } from './writing-debug-config'
 import type { 对比数据 } from './writing-diff-viewer'
+
+export function 渲染调试任务树(选项: {
+  容器: HTMLElement
+  任务列表: readonly 写作任务摘要[]
+  展开任务表: ReadonlySet<string>
+  任务快照表: ReadonlyMap<string, readonly 演化快照[]>
+  当前任务id: string | null
+  当前快照id: string | null
+  折叠快照表: Set<string>
+  多选节点表: ReadonlySet<string>
+  处理点击: (键: string, 事件: MouseEvent, 默认打开: () => void) => void
+  打开任务: (任务id: string, 模式: '选中' | '折叠') => void
+  打开快照: (任务id: string, 快照id: string) => void
+  右键节点: (键: string, 事件: MouseEvent) => void
+  重绘: () => void
+}): void {
+  选项.容器.replaceChildren(
+    ...选项.任务列表.map((任务) =>
+      创建文件树文件夹节点({
+        任务,
+        展开: 选项.展开任务表.has(任务.id),
+        快照们: 选项.任务快照表.get(任务.id) ?? [],
+        选中任务: 任务.id === 选项.当前任务id,
+        当前快照id: 选项.当前快照id,
+        折叠快照表: 选项.折叠快照表,
+        多选节点表: 选项.多选节点表,
+        点击任务: (事件): void => 选项.处理点击(`task:${任务.id}`, 事件, () => 选项.打开任务(任务.id, '选中')),
+        切换任务折叠: (): void => 选项.打开任务(任务.id, '折叠'),
+        点击快照: (快照id, 事件): void =>
+          选项.处理点击(`snap:${任务.id}:${快照id}`, 事件, () => 选项.打开快照(任务.id, 快照id)),
+        切换快照折叠: (快照id): void => {
+          if (选项.折叠快照表.has(快照id)) 选项.折叠快照表.delete(快照id)
+          else 选项.折叠快照表.add(快照id)
+          选项.重绘()
+        },
+        右键节点: 选项.右键节点,
+      }),
+    ),
+  )
+}
 
 export function 处理树点击事件(选项: {
   键: string
@@ -67,25 +109,30 @@ export function 处理打开右键菜单(选项: {
 }
 
 export async function 请求启动命题生成(选项: {
+  taskType: 写作任务类型
   aiId: string
   modelParams: { temperature?: number; topP?: number; maxTokens?: number; reasoningEffort?: 'low' | 'medium' | 'high' }
   request: string
+  existingText: string | null
 }): Promise<写作任务摘要 | null> {
   let 结果 = await API管理器.请求postJson('/api/project/writing-debug/start', {
+    taskType: 选项.taskType,
     aiId: 选项.aiId,
     modelParams: 选项.modelParams,
     request: 选项.request,
-    existingText: null,
+    existingText: 选项.existingText,
     theories: {},
   })
   if (结果.status !== 'success') {
     错误提示(结果.data)
     return null
   }
-  信息提示('已启动初始命题生成')
+  信息提示(选项.taskType === '新写' ? '已启动初始命题生成' : '已按换行拆解初始命题')
   return {
     id: 结果.data.task.id,
     request: 结果.data.task.request,
+    ...(结果.data.task.taskType === undefined ? {} : { taskType: 结果.data.task.taskType }),
+    ...(结果.data.task.existingText === undefined ? {} : { existingText: 结果.data.task.existingText }),
     previousTaskId: 结果.data.task.previousTaskId,
     status: 结果.data.task.status,
     createdAt: 结果.data.task.createdAt,
@@ -100,7 +147,6 @@ export async function 请求执行演化迭代(选项: {
   modelParams: { temperature?: number; topP?: number; maxTokens?: number; reasoningEffort?: 'low' | 'medium' | 'high' }
   request: string
   items: 演化数组项[]
-  targetIndex: number | null
   mode: '瘦身分段' | '风格转译' | '抽签变体' | '拍平正文'
   theoryHint: string
   instruction: string
@@ -113,7 +159,6 @@ export async function 请求执行演化迭代(选项: {
     modelParams: 选项.modelParams,
     request: 选项.request,
     items: 选项.items,
-    targetIndex: 选项.targetIndex,
     mode: 选项.mode,
     theoryHint: 选项.theoryHint,
     instruction: 选项.instruction,
@@ -128,7 +173,6 @@ export async function 请求执行演化迭代(选项: {
     序号: 选项.已有数量 + 1,
     parentId: 选项.parentSnapshotId,
     mode: 选项.mode,
-    targetIndex: 选项.targetIndex,
     theoryHint: 选项.theoryHint,
     items: 结果.data.items,
     text: 结果.data.text,
@@ -137,12 +181,20 @@ export async function 请求执行演化迭代(选项: {
   })
 }
 
-export async function 加载任务快照(任务id: string, 任务快照表: Map<string, 演化快照[]>): Promise<演化快照 | undefined> {
-  if (任务快照表.has(任务id) === false) {
+export async function 加载任务快照(
+  任务id: string,
+  任务快照表: Map<string, 演化快照[]>,
+  任务提示词表?: Map<string, string>,
+): Promise<演化快照 | undefined> {
+  if (任务快照表.has(任务id) === false || (任务提示词表 !== undefined && 任务提示词表.has(任务id) === false)) {
     let 结果 = await API管理器.请求postJson('/api/project/writing-debug/get', { taskId: 任务id })
     if (结果.status === 'success') {
       let 列表 = 提取任务快照列表(结果.data.task, 结果.data.messages)
       if (列表.length > 0) 任务快照表.set(结果.data.task.id, 列表)
+      let 首条提问 = 结果.data.messages.find((m) => m.角色 === '提问')?.内容
+      if (首条提问 !== undefined && 任务提示词表 !== undefined) {
+        任务提示词表.set(结果.data.task.id, 首条提问)
+      }
     }
   }
   let 快照们 = 任务快照表.get(任务id) ?? []
@@ -154,20 +206,18 @@ export function 构造演化快照(选项: {
   序号: number
   parentId: string | null
   mode: string
-  targetIndex: number | null
   theoryHint?: string
   items: 演化数组项[]
   text: string | null
   prompt: string
   rawReply: string
 }): 演化快照 {
-  let 范围 = 选项.targetIndex === null ? '全篇' : `第${String(选项.targetIndex + 1)}块`
   let 理论 = (选项.theoryHint ?? '').trim()
-  let 说明 = 理论 === '' ? 范围 : `${范围} · ${理论}`
+  let 标签 = 理论 === '' ? 选项.mode : `${选项.mode} · ${理论}`
   return {
     id: 选项.id ?? `snap_${String(选项.序号)}_${String(Date.now())}`,
     parentId: 选项.parentId,
-    标签: `${选项.mode} · ${说明}`,
+    标签,
     时间: new Date().toLocaleTimeString(),
     items: 选项.items,
     text: 选项.text,
@@ -194,6 +244,23 @@ export function 合并任务动态快照(
   if (未收录.length === 0) return null
   任务快照表.set(动态任务id, [...已有, ...未收录])
   return 未收录[未收录.length - 1] ?? null
+}
+
+export function 合并任务动态评审(
+  任务快照表: Map<string, 演化快照[]>,
+  动态任务id: string,
+  新增消息: readonly 写作消息[],
+): boolean {
+  let 评审表 = 提取评审映射(新增消息)
+  if (评审表.size === 0) return false
+  let 已有 = 任务快照表.get(动态任务id)
+  if (已有 === undefined) return false
+  let 更新后 = 已有.map((快照) => {
+    let 评审 = 评审表.get(快照.id)
+    return 评审 === undefined ? 快照 : { ...快照, evalInfo: 评审 }
+  })
+  任务快照表.set(动态任务id, 更新后)
+  return true
 }
 
 export function 计算父子对比数据(
@@ -359,112 +426,7 @@ export function 组装工作台主区(选项: {
   })
 }
 
-export type 底部视图 = '演化参数' | '演化流程' | '原始日志'
-
-export function 创建对比块视图(左标题: string, 左内容: string, 右标题: string, 右内容: string): HTMLElement {
-  let 块 = (标题: string, 内容: string): HTMLElement =>
-    创建元素('div', {
-      className: 'diff-block',
-      children: [
-        创建元素('div', { className: 'diff-label', textContent: 标题 }),
-        创建元素('div', { textContent: 内容 }),
-      ],
-    })
-  return 创建元素('div', { className: 'diff-box', children: [块(左标题, 左内容), 块(右标题, 右内容)] })
-}
-
-export function 创建底部Tab栏(按钮表: Map<底部视图, HTMLButtonElement>, 切换: (视图: 底部视图) => void): HTMLElement {
-  return 创建元素('div', {
-    className: 'pane-tabs',
-    children: (['演化参数', '演化流程', '原始日志'] as const).map((视图) => {
-      let 按钮 = 创建元素('button', {
-        type: 'button',
-        className: 'pane-tab',
-        textContent: 视图,
-        onclick: (): void => 切换(视图),
-      })
-      按钮表.set(视图, 按钮)
-      return 按钮
-    }),
-  })
-}
-
-function 提取提示字段(prompt: string, 前缀: string): string {
-  let 行 = prompt.split('\n').find((s) => s.startsWith(前缀))
-  return 行 === undefined ? '' : 行.slice(前缀.length).trim()
-}
-
-function 渲染演化流程图(
-  当前快照: 演化快照,
-  全部快照: readonly 演化快照[],
-  点击节点: (id: string) => void,
-): HTMLElement {
-  let 链路: 演化快照[] = []
-  let 已访问 = new Set<string>()
-  let 游标: 演化快照 | undefined = 当前快照
-  while (游标 !== undefined && 已访问.has(游标.id) === false) {
-    已访问.add(游标.id)
-    链路.unshift(游标)
-    let 父id: string | null = 游标.parentId
-    游标 = 父id === null ? undefined : 全部快照.find((s) => s.id === 父id)
-  }
-  let 节点列表: HTMLElement[] = []
-  链路.forEach((节点, 索引) => {
-    if (索引 > 0) 节点列表.push(创建元素('span', { className: 'flow-arrow', textContent: '->' }))
-    let 按钮 = 创建元素('button', {
-      type: 'button',
-      className: 'flow-node',
-      onclick: (): void => 点击节点(节点.id),
-      children: [
-        创建元素('span', { textContent: 节点.标签 }),
-        创建元素('span', { className: 'flow-node-sub', textContent: `${String(节点.items.length)} 块 · ${节点.时间}` }),
-      ],
-    })
-    按钮.dataset['active'] = String(节点.id === 当前快照.id)
-    节点列表.push(按钮)
-  })
-  return 创建元素('div', { className: 'flow-track', children: 节点列表 })
-}
-
-export function 渲染底栏面板内容(
-  视图: 底部视图,
-  Tab按钮们: ReadonlyMap<底部视图, HTMLButtonElement>,
-  内容容器: HTMLElement,
-  当前快照: 演化快照 | undefined,
-  全部快照: readonly 演化快照[],
-  点击节点: (id: string) => void,
-): void {
-  for (let [项, 按钮] of Tab按钮们.entries()) {
-    按钮.dataset['active'] = String(项 === 视图)
-  }
-  if (视图 === '原始日志') {
-    内容容器.replaceChildren(
-      创建对比块视图('本次提问', 当前快照?.prompt ?? '暂无', '模型原始返回', 当前快照?.rawReply ?? '暂无'),
-    )
-    return
-  }
-  if (当前快照 === undefined) {
-    内容容器.textContent = '暂无演化记录'
-    return
-  }
-  if (视图 === '演化流程') {
-    内容容器.replaceChildren(渲染演化流程图(当前快照, 全部快照, 点击节点))
-    return
-  }
-  let 理论 = 提取提示字段(当前快照.prompt, '注入理论/风格参数：')
-  let 指令 = 提取提示字段(当前快照.prompt, '额外指令：')
-  let 范围 = 提取提示字段(当前快照.prompt, '本次只修改')
-  let 参数文本 = [
-    `当前节点：${当前快照.id}`,
-    `父节点：${当前快照.parentId ?? '无（根节点）'}`,
-    `演化动作：${当前快照.标签}`,
-    `作用范围：${范围 === '' ? '全篇' : 范围}`,
-    ...(理论 === '' ? [] : [`注入理论：${理论}`]),
-    ...(指令 === '' ? [] : [`额外指令：${指令}`]),
-    `时间：${当前快照.时间}`,
-  ].join('\n')
-  内容容器.replaceChildren(创建对比块视图('演化参数', 参数文本, '数组规模', `${String(当前快照.items.length)} 块`))
-}
+export { 创建对比块视图, 创建底部Tab栏, 渲染底栏面板内容, type 底部视图 } from './writing-debug-bottom'
 
 export function 创建设置浮层内容(选项: {
   AI选择框: HTMLSelectElement

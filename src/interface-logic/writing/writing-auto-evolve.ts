@@ -9,22 +9,22 @@ import {
   type 自动演化结果,
   type 自动演化请求,
 } from '../../model/writing/index'
-import { type 演化数组项 } from './writing-debug-iterate'
+import { 演化数组项Schema, type 演化数组项 } from './writing-debug-iterate'
 
-let 裁判结果Schema = z
+let 评审输出Schema = z
   .object({
     score: z.number().int().min(0).max(100).describe('综合评分，0到100之间的整数'),
-    reason: z.string().trim().min(1).describe('逐项说明加分点与扣分点（命中哪些正向/反向标签）'),
+    passed: z.boolean().describe('是否达到要求并可通过'),
+    feedback: z.string().trim().min(1).describe('具体扣分点、亮点及可执行修改意见'),
   })
   .strict()
 
-let 决策结果Schema = z
+let 操作输出Schema = z
   .object({
-    mode: z.enum(['瘦身分段', '风格转译']).describe('演化动作'),
+    mode: z.enum(['瘦身分段', '风格转译']).describe('本次选择的演化动作'),
     theoryHint: z.string().trim().min(1).describe('从理论库挑选1到3个理论名称，多个用 / 分隔'),
-    targetIndex: z.number().int().nonnegative().nullable().describe('全篇填 null，仅改第 N 块填从 0 开始的下标'),
-    instruction: z.string().describe('极简修正指令（可为空字符串；严禁写诱导说书腔或设问的形容词）'),
-    reason: z.string().trim().min(1).describe('为什么选择这一步方案'),
+    instruction: z.string().describe('本次针对性操作说明（可为空字符串）'),
+    结果数组: z.array(演化数组项Schema).min(1).describe('演化后的完整文章数组'),
   })
   .strict()
 
@@ -39,20 +39,19 @@ function 拍平数组为段落列表(数组: readonly 演化数组项[]): string
   return 数组.map((项) => 拍平项(项))
 }
 
-async function 请求结构化JSON<T extends z.ZodTypeAny>(params: {
+async function 发送会话轮次<T extends z.ZodTypeAny>(params: {
   aiId: string
-  systemPrompt: string
+  messages: 消息[]
   userPrompt: string
   schema: T
   temperature: number
+  maxTokens?: number | undefined
   reasoningEffort?: 'low' | 'medium' | 'high' | undefined
-}): Promise<z.infer<T>> {
+}): Promise<{ data: z.infer<T>; rawReply: string }> {
   let 配置 = 获得调试AI配置(params.aiId)
   let 客户端 = new OpenAI({ apiKey: 配置.apiKey, baseURL: 配置.baseUrl.replace(/\/+$/u, '') })
-  let 消息列表: 消息[] = [
-    { role: 'system', content: params.systemPrompt },
-    { role: 'user', content: params.userPrompt },
-  ]
+  params.messages.push({ role: 'user', content: params.userPrompt })
+
   let 额外参数 =
     params.reasoningEffort === undefined
       ? undefined
@@ -63,156 +62,160 @@ async function 请求结构化JSON<T extends z.ZodTypeAny>(params: {
     let 结果 = await 流式请求({
       openai客户端: 客户端,
       模型名称: 配置.model,
-      消息列表,
+      消息列表: params.messages,
       是否使用引导前缀: false,
       温度: params.temperature,
+      最大输出token: params.maxTokens,
       额外请求参数: 额外参数,
     })
     最后回复 = 结果.完整文本
     if (最后回复.trim() === '') {
-      消息列表.push({ role: 'assistant', content: 最后回复 }, { role: 'user', content: '回答为空，请重新完整输出。' })
+      params.messages.push(
+        { role: 'assistant', content: 最后回复 },
+        { role: 'user', content: '回答为空，请重新完整输出。' },
+      )
       continue
     }
     let 提取 = 从文本提取结果(最后回复, params.schema)
     if (提取 !== null) {
-      return params.schema.parse(提取)
+      let data = params.schema.parse(提取)
+      params.messages.push({ role: 'assistant', content: 最后回复 })
+      return { data, rawReply: 最后回复 }
     }
-    消息列表.push(
+    params.messages.push(
       { role: 'assistant', content: 最后回复 },
       { role: 'user', content: '输出不符合 JSON Schema 格式要求，请严格输出单个合法 JSON 对象。' },
     )
   }
-  throw new Error(`自动演化辅助模型输出校验失败：${最后回复.slice(0, 200)}`)
+  throw new Error(`会话模型连续 3 次输出未通过校验：${最后回复.slice(0, 200)}`)
 }
 
-async function 裁判打分(params: {
-  aiId: string
-  request: string
-  items: readonly 演化数组项[]
-  positiveTags: readonly string[]
-  negativeTags: readonly string[]
-  reasoningEffort?: 'low' | 'medium' | 'high' | undefined
-}): Promise<{ score: number; reason: string }> {
-  let 段落列表 = 拍平数组为段落列表(params.items)
-  let 编号正文 = 段落列表.map((段, i) => `[第${String(i + 1)}段] ${段}`).join('\n\n')
-  let 提示词 = [
-    `原始写作要求：${params.request}`,
-    `当前文章（共 ${String(段落列表.length)} 段）：\n${编号正文}`,
-    `【正向加分标签】（满足越多、越自然，分数越高）：\n${展开评价标签说明(params.positiveTags)}`,
-    `【反向扣分标签】（一旦出现明显特征，必须大幅扣分并在理由中点名指出）：\n${展开评价标签说明(params.negativeTags)}`,
-    '请严格对照上述正向与反向标签客观打分（0-100 整数）。不要迎合花哨修辞，直接指出问题所在。',
-    `请严格按照以下 JSON Schema 输出单个合法 JSON 对象：\n${转换Schema文本(裁判结果Schema)}`,
-  ].join('\n\n')
+export type 评审记录载荷 = Readonly<{
+  snapshotId: string
+  step: number
+  action: '初始评估' | '前进' | '回退' | '达标结束'
+  score: number
+  passed: boolean
+  feedback: string
+  prompt: string
+  rawReply: string
+}>
 
-  return await 请求结构化JSON({
-    aiId: params.aiId,
-    systemPrompt: '你是一位严格按正/反向语言学标签打分的审稿裁判，只输出单个合法 JSON 对象。',
-    userPrompt: 提示词,
-    schema: 裁判结果Schema,
-    temperature: 0.1,
-    reasoningEffort: params.reasoningEffort,
-  })
-}
-
-async function 决策下一步(params: {
-  aiId: string
-  request: string
-  items: readonly 演化数组项[]
-  currentScore: number
-  currentReason: string
-  positiveTags: readonly string[]
-  negativeTags: readonly string[]
-  deadEnds: readonly { mode: string; theoryHint: string; targetIndex: number | null; score: number; reason: string }[]
-  reasoningEffort?: 'low' | 'medium' | 'high' | undefined
-}): Promise<z.infer<typeof 决策结果Schema>> {
-  let 段落列表 = 拍平数组为段落列表(params.items)
-  let 编号正文 = 段落列表.map((段, i) => `[下标 ${String(i)} / 第${String(i + 1)}段] ${段}`).join('\n\n')
-  let 理论清单 = 全部理论.map((t) => `- ${t.名称}：${t.解释}`).join('\n')
-  let 死胡同文本 =
-    params.deadEnds.length === 0
-      ? '无'
-      : params.deadEnds
-          .map(
-            (d, i) =>
-              `${String(i + 1)}. 动作=${d.mode} | 理论=${d.theoryHint} | 范围=${d.targetIndex === null ? '全篇' : `下标${String(d.targetIndex)}`} -> 得分 ${String(d.score)}（失败原因：${d.reason}）`,
-          )
-          .join('\n')
-
-  let 提示词 = [
-    `原始写作要求：${params.request}`,
-    `当前文章（共 ${String(段落列表.length)} 块）：\n${编号正文}`,
-    `当前得分：${String(params.currentScore)} / 100\n当前裁判诊断：${params.currentReason}`,
-    `【正向目标标签】：\n${展开评价标签说明(params.positiveTags)}`,
-    `【反向避坑标签】：\n${展开评价标签说明(params.negativeTags)}`,
-    `【当前节点已尝试过且被回退的死胡同（切勿重复相同组合）】：\n${死胡同文本}`,
-    `【可选理论库】：\n${理论清单}`,
-    [
-      '决策指南：',
-      '1. 如果段落过多过碎、结构混乱，优先选「瘦身分段」（如 信息结构理论 / 修辞结构理论 / 冰山理论）。',
-      '2. 如果结构已紧凑，针对裁判指出的具体病症选「风格转译」+ 1~2个对症理论（如缺引入选 共同基础 / 叙事定景，缺衔接选 主位推进模式 / 语篇衔接理论，语域不适选 语域理论）。',
-      '3. 如果只有某一段有问题（例如第0段缺引入），可把 targetIndex 设为对应下标（如 0），避免破坏已顺畅的段落；全篇调整则设 null。',
-      '4. instruction 尽量留空或只写不超过25字的极简修正指令，严禁写“生动活泼”“口语化设问”等诱发反向标签的词。',
-    ].join('\n'),
-    `请严格按照以下 JSON Schema 输出单个合法 JSON 对象：\n${转换Schema文本(决策结果Schema)}`,
-  ].join('\n\n')
-
-  return await 请求结构化JSON({
-    aiId: params.aiId,
-    systemPrompt: '你是写作演化总控决策者，根据裁判诊断和理论库选择最有效的下一步演化方案，只输出单个合法 JSON 对象。',
-    userPrompt: 提示词,
-    schema: 决策结果Schema,
-    temperature: 0.3,
-    reasoningEffort: params.reasoningEffort,
-  })
-}
+export type 操作产出载荷 = Readonly<{
+  parentSnapshotId: string | null
+  mode: '瘦身分段' | '风格转译'
+  theoryHint: string
+  prompt: string
+  rawReply: string
+  items: 演化数组项[]
+}>
 
 export async function 执行自动演化循环(
   参数: 自动演化请求,
-  执行单步迭代: (stepParams: {
-    taskId: string | null
-    parentSnapshotId: string | null
-    aiId: string
-    modelParams?: 自动演化请求['modelParams']
-    request: string
-    items: 演化数组项[]
-    targetIndex: number | null
-    mode: '瘦身分段' | '风格转译'
-    theoryHint: string
-    instruction: string
-  }) => Promise<{ snapshotId: string | null; items: 演化数组项[] }>,
-  日志回调?: (文本: string) => void,
+  回调: Readonly<{
+    保存操作快照: (产出: 操作产出载荷) => Promise<string | null>
+    保存评审记录: (记录: 评审记录载荷) => Promise<void>
+    写实时日志: (文本: string) => void
+  }>,
 ): Promise<自动演化结果> {
-  let 记日志 = (文本: string): void => {
-    日志回调?.(文本)
+  let 理论清单 = 全部理论.map((t) => `- ${t.名称}（${t.出处}）：${t.解释}`).join('\n')
+
+  let 评审会话: 消息[] = [
+    {
+      role: 'system',
+      content: [
+        '你是严格的写作评审专家。根据用户需求与正/反向评分标准，对每一轮提交的文章进行客观打分并给出可执行的修改意见。',
+        `用户需求：${参数.request}`,
+        `通过分数线：${String(参数.targetScore)} / 100`,
+        `【正向评分标准（满足越多越高分）】：\n${展开评价标签说明(参数.positiveTags)}`,
+        `【反向扣分标准（出现则大幅扣分并在修改意见中点名）】：\n${展开评价标签说明(参数.negativeTags)}`,
+        `请严格按照以下 JSON Schema 输出单个合法 JSON 对象（不要附加解释）：\n${转换Schema文本(评审输出Schema)}`,
+      ].join('\n\n'),
+    },
+  ]
+
+  let 操作会话: 消息[] = [
+    {
+      role: 'system',
+      content: [
+        '你是写作演化操作者。根据用户需求、评审修改意见与理论库，挑选最对症的理论执行全篇演化，并输出演化后的完整数组 JSON。',
+        `用户需求：${参数.request}`,
+        `【可选理论库】：\n${理论清单}`,
+        [
+          '执行规则：',
+          '1. 针对每轮评审修改意见，从理论库挑选 1~3 个最对症的理论，并选择动作「瘦身分段」（合并碎段、重构骨架）或「风格转译」（调整表达、引入、衔接与语域）；',
+          '2. 对当前数据进行全篇演化，输出完整的 `结果数组`（保留核心事实，不要丢失重要内容）。',
+        ].join('\n'),
+        `请严格按照以下 JSON Schema 输出单个合法 JSON 对象（不要附加解释）：\n${转换Schema文本(操作输出Schema)}`,
+      ].join('\n\n'),
+    },
+    { role: 'user', content: `用户需求：${参数.request}\n请给出当前待演化的初始命题数组。` },
+    { role: 'assistant', content: JSON.stringify({ 结果数组: 参数.items }) },
+  ]
+
+  let 构建评审提问 = (当前数据: readonly 演化数组项[], 轮次说明: string): string => {
+    let 段落列表 = 拍平数组为段落列表(当前数据)
+    let 编号正文 = 段落列表.map((段, i) => `[第${String(i + 1)}段] ${段}`).join('\n\n')
+    return `${轮次说明}（共 ${String(段落列表.length)} 段）：\n${编号正文}`
   }
-  记日志('正在使用裁判 AI 评估初始文本...')
+
+  let 构建操作提问 = (
+    当前数据: readonly 演化数组项[],
+    上轮分数: number,
+    修改意见: string,
+    附带当前数据: boolean,
+  ): string =>
+    [
+      `当前评审得分：${String(上轮分数)} / ${String(参数.targetScore)}（未通过）`,
+      `评审修改意见：\n${修改意见}`,
+      ...(附带当前数据
+        ? [`当前数据（完整 JSON 数组）：\n${JSON.stringify(当前数据, null, 2)}`]
+        : ['请直接基于你上一轮输出的最新数组继续按理论库演化。']),
+    ].join('\n\n')
+
+  // 第 0 步：用评审会话评估当前初始数据
+  回调.写实时日志('评审会话正在评估当前数据...')
   let 初始数组 = 参数.items as 演化数组项[]
-  let 初始评估 = await 裁判打分({
+  let 初始提问 = 构建评审提问(初始数组, '初始文章')
+  let 初始评审 = await 发送会话轮次({
     aiId: 参数.aiId,
-    request: 参数.request,
-    items: 初始数组,
-    positiveTags: 参数.positiveTags,
-    negativeTags: 参数.negativeTags,
+    messages: 评审会话,
+    userPrompt: 初始提问,
+    schema: 评审输出Schema,
+    temperature: 0.1,
     reasoningEffort: 参数.modelParams?.reasoningEffort,
   })
-  记日志(`初始得分：${String(初始评估.score)} 分（目标 ${String(参数.targetScore)} 分）\n诊断：${初始评估.reason}`)
+  let 初始通过 = 初始评审.data.passed === true || 初始评审.data.score >= 参数.targetScore
+  回调.写实时日志(
+    `初始评估：${String(初始评审.data.score)} 分（${初始通过 ? '已通过' : '未通过'}）\n修改意见：${初始评审.data.feedback}`,
+  )
+  if (参数.parentSnapshotId !== null) {
+    await 回调.保存评审记录({
+      snapshotId: 参数.parentSnapshotId,
+      step: 0,
+      action: '初始评估',
+      score: 初始评审.data.score,
+      passed: 初始通过,
+      feedback: 初始评审.data.feedback,
+      prompt: 初始提问,
+      rawReply: 初始评审.rawReply,
+    })
+  }
 
   let 当前节点id = 参数.parentSnapshotId
   let 当前数组 = 初始数组
-  let 当前分数 = 初始评估.score
-  let 当前理由 = 初始评估.reason
+  let 当前分数 = 初始评审.data.score
+  let 当前意见 = 初始评审.data.feedback
 
   let 最优节点id = 参数.parentSnapshotId
   let 最优数组 = 初始数组
-  let 最优分数 = 初始评估.score
+  let 最优分数 = 初始评审.data.score
 
   let 步记录列表: 自动演化步记录[] = []
-  let 死胡同列表: { mode: string; theoryHint: string; targetIndex: number | null; score: number; reason: string }[] = []
-
-  if (当前分数 >= 参数.targetScore) {
+  if (初始通过 === true) {
     return {
-      initialScore: 初始评估.score,
-      initialReason: 初始评估.reason,
+      initialScore: 初始评审.data.score,
+      initialFeedback: 初始评审.data.feedback,
       bestSnapshotId: 最优节点id,
       bestScore: 最优分数,
       bestItems: 最优数组,
@@ -220,120 +223,104 @@ export async function 执行自动演化循环(
     }
   }
 
+  let 需附带当前数据 = false
   for (let step = 1; step <= 参数.maxSteps; step++) {
-    记日志(`第 ${String(step)}/${String(参数.maxSteps)} 步：决策 AI 正在选择理论与动作...`)
-    let 决策 = await 决策下一步({
+    回调.写实时日志(`第 ${String(step)}/${String(参数.maxSteps)} 步：操作会话正在挑选理论并演化...`)
+    let 操作提问 = 构建操作提问(当前数组, 当前分数, 当前意见, 需附带当前数据)
+    let 操作响应 = await 发送会话轮次({
       aiId: 参数.aiId,
-      request: 参数.request,
-      items: 当前数组,
-      currentScore: 当前分数,
-      currentReason: 当前理由,
-      positiveTags: 参数.positiveTags,
-      negativeTags: 参数.negativeTags,
-      deadEnds: 死胡同列表,
+      messages: 操作会话,
+      userPrompt: 操作提问,
+      schema: 操作输出Schema,
+      temperature: 参数.modelParams?.temperature ?? 0.7,
+      maxTokens: 参数.modelParams?.maxTokens,
       reasoningEffort: 参数.modelParams?.reasoningEffort,
     })
 
-    let 合法下标 =
-      决策.targetIndex !== null && 决策.targetIndex >= 0 && 决策.targetIndex < 当前数组.length ? 决策.targetIndex : null
-    let 范围说明 = 合法下标 === null ? '全篇' : `第${String(合法下标 + 1)}块`
-    记日志(`第 ${String(step)} 步决策：[${决策.mode} · ${决策.theoryHint} · ${范围说明}]，正在生成演化稿...`)
-
-    let 产出 = await 执行单步迭代({
-      taskId: 参数.taskId,
+    let 新数组 = 操作响应.data.结果数组
+    let 新快照id = await 回调.保存操作快照({
       parentSnapshotId: 当前节点id,
-      aiId: 参数.aiId,
-      modelParams: 参数.modelParams,
-      request: 参数.request,
-      items: 当前数组,
-      targetIndex: 合法下标,
-      mode: 决策.mode,
-      theoryHint: 决策.theoryHint,
-      instruction: 决策.instruction,
+      mode: 操作响应.data.mode,
+      theoryHint: 操作响应.data.theoryHint,
+      prompt: 操作提问,
+      rawReply: 操作响应.rawReply,
+      items: 新数组,
     })
+    回调.写实时日志(
+      `第 ${String(step)} 步操作完成：[${操作响应.data.mode} · ${操作响应.data.theoryHint}]，正在交由评审会话打分...`,
+    )
 
-    记日志(`第 ${String(step)} 步生成完成，正在裁判打分...`)
-    let 新评估 = await 裁判打分({
+    let 评审提问 = 构建评审提问(新数组, `第 ${String(step)} 步演化后文章`)
+    let 评审响应 = await 发送会话轮次({
       aiId: 参数.aiId,
-      request: 参数.request,
-      items: 产出.items,
-      positiveTags: 参数.positiveTags,
-      negativeTags: 参数.negativeTags,
+      messages: 评审会话,
+      userPrompt: 评审提问,
+      schema: 评审输出Schema,
+      temperature: 0.1,
       reasoningEffort: 参数.modelParams?.reasoningEffort,
     })
 
-    if (新评估.score > 最优分数) {
-      最优分数 = 新评估.score
-      最优节点id = 产出.snapshotId
-      最优数组 = 产出.items
+    let 分数 = 评审响应.data.score
+    let 通过 = 评审响应.data.passed === true || 分数 >= 参数.targetScore
+    let 意见 = 评审响应.data.feedback
+
+    if (分数 > 最优分数) {
+      最优分数 = 分数
+      最优节点id = 新快照id
+      最优数组 = 新数组
     }
 
-    if (新评估.score >= 参数.targetScore) {
-      记日志(`第 ${String(step)} 步 [达标结束] ${String(新评估.score)} 分：${新评估.reason}`)
-      步记录列表.push({
+    let 动作: '前进' | '回退' | '达标结束' = 通过 ? '达标结束' : 分数 > 当前分数 ? '前进' : '回退'
+    if (新快照id !== null) {
+      await 回调.保存评审记录({
+        snapshotId: 新快照id,
         step,
-        parentSnapshotId: 当前节点id,
-        snapshotId: 产出.snapshotId,
-        mode: 决策.mode,
-        theoryHint: 决策.theoryHint,
-        targetIndex: 合法下标,
-        instruction: 决策.instruction,
-        decisionReason: 决策.reason,
-        score: 新评估.score,
-        evalReason: 新评估.reason,
-        action: '达标结束',
+        action: 动作,
+        score: 分数,
+        passed: 通过,
+        feedback: 意见,
+        prompt: 评审提问,
+        rawReply: 评审响应.rawReply,
       })
+    }
+
+    步记录列表.push({
+      step,
+      parentSnapshotId: 当前节点id,
+      snapshotId: 新快照id,
+      mode: 操作响应.data.mode,
+      theoryHint: 操作响应.data.theoryHint,
+      instruction: 操作响应.data.instruction,
+      score: 分数,
+      passed: 通过,
+      feedback: 意见,
+      action: 动作,
+    })
+
+    if (通过 === true) {
+      回调.写实时日志(`第 ${String(step)} 步 [达标结束] ${String(分数)} 分：${意见}`)
       break
     }
 
-    if (新评估.score > 当前分数) {
-      记日志(`第 ${String(step)} 步 [前进] ${String(当前分数)} -> ${String(新评估.score)} 分：${新评估.reason}`)
-      步记录列表.push({
-        step,
-        parentSnapshotId: 当前节点id,
-        snapshotId: 产出.snapshotId,
-        mode: 决策.mode,
-        theoryHint: 决策.theoryHint,
-        targetIndex: 合法下标,
-        instruction: 决策.instruction,
-        decisionReason: 决策.reason,
-        score: 新评估.score,
-        evalReason: 新评估.reason,
-        action: '前进',
-      })
-      当前节点id = 产出.snapshotId
-      当前数组 = 产出.items
-      当前分数 = 新评估.score
-      当前理由 = 新评估.reason
-      死胡同列表 = []
+    if (分数 > 当前分数) {
+      回调.写实时日志(`第 ${String(step)} 步 [前进] ${String(当前分数)} -> ${String(分数)} 分：${意见}`)
+      当前节点id = 新快照id
+      当前数组 = 新数组
+      当前分数 = 分数
+      当前意见 = 意见
+      需附带当前数据 = false
     } else {
-      记日志(`第 ${String(step)} 步 [回退] 得分 ${String(新评估.score)}，当前 ${String(当前分数)}：${新评估.reason}`)
-      步记录列表.push({
-        step,
-        parentSnapshotId: 当前节点id,
-        snapshotId: 产出.snapshotId,
-        mode: 决策.mode,
-        theoryHint: 决策.theoryHint,
-        targetIndex: 合法下标,
-        instruction: 决策.instruction,
-        decisionReason: 决策.reason,
-        score: 新评估.score,
-        evalReason: 新评估.reason,
-        action: '回退',
-      })
-      死胡同列表.push({
-        mode: 决策.mode,
-        theoryHint: 决策.theoryHint,
-        targetIndex: 合法下标,
-        score: 新评估.score,
-        reason: 新评估.reason,
-      })
+      回调.写实时日志(
+        `第 ${String(step)} 步 [回退] 得分 ${String(分数)} <= 当前 ${String(当前分数)} 分，将意见带回父版本重试：${意见}`,
+      )
+      当前意见 = `（上一次尝试「${操作响应.data.mode} · ${操作响应.data.theoryHint}」仅得 ${String(分数)} 分已回退，请避开相同问题并换策略）\n${意见}`
+      需附带当前数据 = true
     }
   }
 
   return {
-    initialScore: 初始评估.score,
-    initialReason: 初始评估.reason,
+    initialScore: 初始评审.data.score,
+    initialFeedback: 初始评审.data.feedback,
     bestSnapshotId: 最优节点id,
     bestScore: 最优分数,
     bestItems: 最优数组,

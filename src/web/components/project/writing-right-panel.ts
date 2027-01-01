@@ -10,12 +10,7 @@ export type { 自动演化触发详情 }
 
 export type 迭代操作模式 = '瘦身分段' | '风格转译' | '抽签变体' | '拍平正文'
 
-export type 演化触发详情 = Readonly<{
-  mode: 迭代操作模式
-  targetIndex: number | null
-  theoryHint: string
-  instruction: string
-}>
+export type 演化触发详情 = Readonly<{ mode: 迭代操作模式; theoryHint: string; instruction: string }>
 
 type 发出事件类型 = { 触发演化: 演化触发详情; 触发自动演化: 自动演化触发详情 }
 type 监听事件类型 = {}
@@ -99,7 +94,6 @@ export class 写作右侧演化面板组件 extends 组件基类<发出事件类
   }
 
   private 正在演化 = false
-  private 块总数 = 0
   private 当前页签: '手动' | '自动' = '手动'
   private 手动Tab按钮 = 创建元素('button', { type: 'button', className: 'mode-tab', textContent: '手动演化' })
   private 自动Tab按钮 = 创建元素('button', { type: 'button', className: 'mode-tab', textContent: '自动推演' })
@@ -112,7 +106,6 @@ export class 写作右侧演化面板组件 extends 组件基类<发出事件类
       创建元素('option', { value: 项, textContent: 项 }),
     ),
   })
-  private 范围选择 = 创建元素('select')
   private 理论输入 = 创建元素('input', { type: 'text', placeholder: '点选或输入理论名' })
   private 指令输入 = 创建元素('textarea', { rows: 3, placeholder: '独立指导说明（如：更冷酷、删掉枝节）' })
   private 完整提示框 = 创建元素('div', { className: 'theory-detail' })
@@ -157,10 +150,6 @@ export class 写作右侧演化面板组件 extends 组件基类<发出事件类
         className: 'field',
         children: [创建元素('label', { textContent: '演化动作' }), this.模式选择],
       }),
-      创建元素('div', {
-        className: 'field',
-        children: [创建元素('label', { textContent: '作用范围' }), this.范围选择],
-      }),
       创建元素('div', { className: 'field', children: [创建元素('label', { textContent: '理论库' }), 快捷标签行] }),
       创建元素('div', {
         className: 'field',
@@ -199,23 +188,7 @@ export class 写作右侧演化面板组件 extends 组件基类<发出事件类
       }),
     )
     this.切换页签('手动')
-    this.设置块数(this.块总数)
     this.更新提示词预览()
-  }
-
-  public 设置块数(数量: number): void {
-    this.块总数 = 数量
-    let 原先值 = this.范围选择.value
-    let 选项们 = [
-      创建元素('option', { value: '', textContent: '全篇数组' }),
-      ...Array.from({ length: 数量 }, (_, i) =>
-        创建元素('option', { value: String(i), textContent: `仅第 ${String(i + 1)} 块` }),
-      ),
-    ]
-    this.范围选择.replaceChildren(...选项们)
-    if (原先值 !== '' && Number(原先值) < 数量) {
-      this.范围选择.value = 原先值
-    }
   }
 
   public 设置演化中(状态: boolean): void {
@@ -273,13 +246,6 @@ export class 写作右侧演化面板组件 extends 组件基类<发出事件类
     if (this.正在演化 === true) return
     let 模式 = this.模式选择.value
     if (模式 !== '瘦身分段' && 模式 !== '风格转译' && 模式 !== '抽签变体' && 模式 !== '拍平正文') return
-    let 范围值 = this.范围选择.value
-    let targetIndex = 范围值 === '' ? null : Number(范围值)
-    this.派发事件('触发演化', {
-      mode: 模式,
-      targetIndex: targetIndex !== null && Number.isInteger(targetIndex) ? targetIndex : null,
-      theoryHint: this.理论输入.value,
-      instruction: this.指令输入.value,
-    })
+    this.派发事件('触发演化', { mode: 模式, theoryHint: this.理论输入.value, instruction: this.指令输入.value })
   }
 }

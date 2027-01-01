@@ -128,11 +128,24 @@ export let 调试页面样式 = `
   .ctx-item:hover { background: var(--背景颜色); }
   .ctx-item[data-danger='true'] { color: var(--错误前景); }
   .tree-label { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tree-score {
+    font-size: 10px;
+    padding: 0 4px;
+    border-radius: 4px;
+    flex-shrink: 0;
+    color: var(--成功前景);
+    background: var(--背景颜色);
+  }
+  .tree-score[data-action='回退'] { color: var(--警告前景); }
+  .tree-score[data-action='初始评估'] { color: var(--次要文字颜色); }
   .tree-meta { font-size: 10px; color: var(--次要文字颜色); flex-shrink: 0; }
   .tree-children { display: flex; flex-direction: column; padding-left: 14px; gap: 1px; }
 
   .center-split { flex: 1 1 0; min-width: 240px; min-height: 0; display: flex; flex-direction: column; }
   .editor-pane { flex: 1 1 0; min-height: 140px; display: flex; flex-direction: row; min-width: 0; }
+  .editor-pane[data-mode='task'] .editor-col,
+  .editor-pane[data-mode='task'] .resizer-v { display: none; }
+  .editor-pane[data-mode='task'] .preview-col { width: 100% !important; flex: 1 1 0; }
   .editor-col { flex: 1 1 0; min-width: 200px; min-height: 0; display: flex; flex-direction: column; }
   .preview-col { width: 42%; min-width: 180px; flex-shrink: 0; min-height: 0; display: flex; flex-direction: column; background: var(--背景颜色); }
   .preview-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 10px; font-size: 12px; font-weight: 500; border-bottom: 1px solid var(--边框颜色); background: var(--卡片背景颜色); flex-shrink: 0; }

@@ -183,6 +183,23 @@ function 渲染快照子树(
       : {}),
   })
 
+  let 评审节点 =
+    快照.evalInfo === undefined
+      ? []
+      : [
+          ((评审): HTMLElement => {
+            let 文本 =
+              评审.action === '回退'
+                ? `退·${String(评审.score)}`
+                : 评审.action === '初始评估'
+                  ? `初·${String(评审.score)}`
+                  : `${String(评审.score)}分`
+            let 徽章 = 创建元素('span', { className: 'tree-score', textContent: 文本 })
+            徽章.dataset['action'] = 评审.action
+            return 徽章
+          })(快照.evalInfo),
+        ]
+
   let 文件行 = 创建元素('button', {
     type: 'button',
     className: 'tree-row',
@@ -190,7 +207,8 @@ function 渲染快照子树(
     oncontextmenu: (事件: MouseEvent): void => 右键节点(节点键, 事件),
     children: [
       箭头,
-      创建元素('span', { className: 'tree-label', textContent: `${快照.标签}.json` }),
+      创建元素('span', { className: 'tree-label', textContent: 快照.标签 }),
+      ...评审节点,
       创建元素('span', { className: 'tree-meta', textContent: `${String(快照.items.length)}` }),
     ],
   })
@@ -221,6 +239,7 @@ export function 创建文件树文件夹节点(选项: {
   折叠快照表: ReadonlySet<string>
   多选节点表: ReadonlySet<string>
   点击任务: (事件: MouseEvent) => void
+  切换任务折叠: () => void
   点击快照: (快照id: string, 事件: MouseEvent) => void
   切换快照折叠: (快照id: string) => void
   右键节点: (键: string, 事件: MouseEvent) => void
@@ -232,7 +251,15 @@ export function 创建文件树文件夹节点(选项: {
     onclick: (事件: MouseEvent): void => 选项.点击任务(事件),
     oncontextmenu: (事件: MouseEvent): void => 选项.右键节点(任务键, 事件),
     children: [
-      创建元素('span', { className: 'tree-meta', style: { padding: '0 4px' }, textContent: 选项.展开 ? 'v' : '>' }),
+      创建元素('span', {
+        className: 'tree-meta',
+        style: { padding: '0 4px' },
+        textContent: 选项.展开 ? 'v' : '>',
+        onclick: (事件: MouseEvent): void => {
+          事件.stopPropagation()
+          选项.切换任务折叠()
+        },
+      }),
       创建元素('span', { className: 'tree-label', textContent: 选项.任务.request }),
       创建元素('span', { className: 'tree-meta', textContent: 选项.任务.status }),
     ],

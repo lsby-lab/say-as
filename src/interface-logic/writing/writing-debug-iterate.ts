@@ -2,6 +2,7 @@ import { 从文本提取结果, 校验并复制额外请求参数, 流式请求,
 import OpenAI from 'openai'
 import { z } from 'zod'
 import { 获得调试AI配置 } from '../../global/env/env'
+import { type 作答请求 } from '../../model/writing/index'
 import { 展开理论资料, 获取动作提示词 } from '../../model/writing/runtime/iterate-prompts'
 import { 随机抽签 } from './draw-lots'
 
@@ -30,7 +31,6 @@ export let 迭代数组参数Schema = z
     modelParams: 迭代模型参数Schema.optional(),
     request: z.string().trim().min(1),
     items: z.array(演化数组项Schema).min(1),
-    targetIndex: z.number().int().nonnegative().nullable(),
     mode: 迭代数组模式Schema,
     theoryHint: z.string(),
     instruction: z.string(),
@@ -58,16 +58,14 @@ function 转换Schema文本(模式: z.ZodTypeAny): string {
   return JSON.stringify(副本)
 }
 
-function 构建迭代提示词(参数: 迭代数组参数, 待处理项: readonly 演化数组项[]): string {
+function 构建迭代提示词(参数: 迭代数组参数): string {
   let 理论段 = 展开理论资料(参数.theoryHint)
   let 补充段 = 参数.instruction.trim() === '' ? '无' : 参数.instruction.trim()
   let 上下文JSON = JSON.stringify(参数.items, null, 2)
-  let 目标JSON = JSON.stringify(待处理项, null, 2)
 
   let 公共头 = [
     `原始写作要求：${参数.request}`,
-    `当前完整结构（仅供参考上下文）：\n${上下文JSON}`,
-    ...(参数.targetIndex === null ? [] : [`本次只修改第 ${String(参数.targetIndex + 1)} 块内容：\n${目标JSON}`]),
+    `当前完整结构：\n${上下文JSON}`,
     `注入理论/风格参数：${理论段}`,
     `额外指令：${补充段}`,
   ].join('\n\n')
@@ -96,6 +94,49 @@ function 构建迭代提示词(参数: 迭代数组参数, 待处理项: readonl
   }
 }
 
+export function 创建AI作答方(
+  信号: AbortSignal,
+  配置: { baseUrl: string; apiKey: string; model: string },
+  模型参数?: z.infer<typeof 迭代模型参数Schema>,
+): (请求: 作答请求) => Promise<string> {
+  let 客户端 = new OpenAI({ apiKey: 配置.apiKey, baseURL: 配置.baseUrl.replace(/\/+$/u, '') })
+  let 会话消息: 消息[] = [
+    {
+      role: 'system',
+      content:
+        '请严格按照用户每一步的要求作答；如果要求按照 JSON Schema 输出，只输出单个合法 JSON 对象，不要附加代码块或额外解释。',
+    },
+  ]
+
+  return async (请求: 作答请求): Promise<string> => {
+    if (信号.aborted === true) throw new Error('调试任务已停止')
+    会话消息.push({ role: 'user', content: 请求.内容 })
+
+    let 额外参数 =
+      模型参数?.reasoningEffort === undefined
+        ? undefined
+        : 校验并复制额外请求参数({ reasoning_effort: 模型参数.reasoningEffort })
+
+    let 结果 = await 流式请求({
+      openai客户端: 客户端,
+      模型名称: 配置.model,
+      消息列表: 会话消息,
+      中断信号: 信号,
+      是否使用引导前缀: false,
+      温度: 模型参数?.temperature,
+      核采样: 模型参数?.topP,
+      最大输出token: 模型参数?.maxTokens,
+      额外请求参数: 额外参数,
+    })
+
+    if (结果.已中断 === true) throw new Error('调试任务已停止')
+    let 回复 = 结果.完整文本
+    if (回复.trim() === '') throw new Error('模型返回了空内容')
+    会话消息.push({ role: 'assistant', content: 回复 })
+    return 回复
+  }
+}
+
 export type 迭代生成结果 = Readonly<{
   items: 演化数组项[]
   text: string | null
@@ -107,16 +148,7 @@ export type 迭代生成结果 = Readonly<{
 export async function 执行数组迭代模型调用(参数: 迭代数组参数): Promise<迭代生成结果> {
   let 配置 = 获得调试AI配置(参数.aiId)
   let 客户端 = new OpenAI({ apiKey: 配置.apiKey, baseURL: 配置.baseUrl.replace(/\/+$/u, '') })
-  let 待处理项: readonly 演化数组项[] =
-    参数.targetIndex === null
-      ? 参数.items
-      : ((索引: number): readonly 演化数组项[] => {
-          let 单项 = 参数.items[索引]
-          if (单项 === undefined) throw new Error(`目标索引 ${String(索引)} 超出当前数组长度`)
-          return [单项]
-        })(参数.targetIndex)
-
-  let 提问内容 = 构建迭代提示词(参数, 待处理项)
+  let 提问内容 = 构建迭代提示词(参数)
   let 消息列表: 消息[] = [
     {
       role: 'system',
@@ -133,10 +165,7 @@ export async function 执行数组迭代模型调用(参数: 迭代数组参数)
       ? undefined
       : 校验并复制额外请求参数({ reasoning_effort: 参数.modelParams.reasoningEffort })
 
-  let 说明Parts = [
-    参数.targetIndex === null ? '全篇' : `第${String(参数.targetIndex + 1)}块`,
-    ...(参数.theoryHint.trim() === '' ? [] : [参数.theoryHint.trim()]),
-  ]
+  let 说明Parts = [参数.mode, ...(参数.theoryHint.trim() === '' ? [] : [参数.theoryHint.trim()])]
   let 新快照id = `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
   let 说明 = `${新快照id}::${参数.parentSnapshotId ?? ''}@@${说明Parts.join(' · ')}`
 
@@ -166,24 +195,16 @@ export async function 执行数组迭代模型调用(参数: 迭代数组参数)
     let 目标Schema = 参数.mode === '抽签变体' ? 抽签变体结果Schema : 迭代数组结果Schema
     let 提取 = 从文本提取结果(最后回复, 目标Schema)
     if (提取 !== null) {
-      let 局部结果: 演化数组项[]
-      if (参数.mode === '抽签变体') {
-        let 候选 = 抽签变体结果Schema.parse(提取).候选列表
-        let 选中 = 候选[随机抽签(候选.length)]
-        if (选中 === undefined) throw new Error('抽签结果为空')
-        局部结果 = 选中
-      } else {
-        局部结果 = 迭代数组结果Schema.parse(提取).结果数组
-      }
-
-      if (参数.targetIndex === null) {
-        return { items: 局部结果, text: null, prompt: 提问内容, rawReply: 最后回复, 说明 }
-      }
-      let 新数组 = [...参数.items]
-      // 单块改写返回多条时包成一个子数组，避免一段被拆成多段；瘦身分段允许拆段
-      let 替换项: 演化数组项[] = 参数.mode !== '瘦身分段' && 局部结果.length > 1 ? [局部结果] : 局部结果
-      新数组.splice(参数.targetIndex, 1, ...替换项)
-      return { items: 新数组, text: null, prompt: 提问内容, rawReply: 最后回复, 说明 }
+      let 结果数组 =
+        参数.mode === '抽签变体'
+          ? ((): 演化数组项[] => {
+              let 候选 = 抽签变体结果Schema.parse(提取).候选列表
+              let 选中 = 候选[随机抽签(候选.length)]
+              if (选中 === undefined) throw new Error('抽签结果为空')
+              return 选中
+            })()
+          : 迭代数组结果Schema.parse(提取).结果数组
+      return { items: 结果数组, text: null, prompt: 提问内容, rawReply: 最后回复, 说明 }
     }
 
     消息列表.push(

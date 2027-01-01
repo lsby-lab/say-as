@@ -1,5 +1,3 @@
-import { 校验并复制额外请求参数, 流式请求, type 消息 } from '@lsby/ai-call'
-import OpenAI from 'openai'
 import { z } from 'zod'
 import { 列出调试AI配置, 获得环境变量, 获得调试AI配置 } from '../../global/env/env'
 import { 集线器模型 } from '../../model/hub/hub-model'
@@ -18,6 +16,7 @@ import {
 import {
   写作任务Schema,
   写作任务摘要Schema,
+  写作任务类型Schema,
   写作流程Schema,
   重置运行中节点,
   type 写作任务,
@@ -28,6 +27,7 @@ import {
 } from '../../model/writing/task/writing-task-contract'
 import { 随机抽签 } from './draw-lots'
 import {
+  创建AI作答方,
   执行数组迭代模型调用,
   演化数组项Schema,
   迭代数组参数Schema,
@@ -61,6 +61,7 @@ export type 调试模型参数 = z.infer<typeof 调试模型参数Schema>
 
 export let 启动调试参数Schema = z
   .object({
+    taskType: 写作任务类型Schema.default('新写'),
     request: z.string().trim().min(1),
     existingText: z.string().trim().min(1).nullable(),
     theories: 调试理论选项Schema.optional(),
@@ -167,49 +168,6 @@ function 转为展示消息({ 新消息 }: 写作进度, 序号: number): 写作
   return [{ 序号, 节点: 阶段, 角色, 说明: 说明 === '' ? null : 说明, 内容, 时间 }]
 }
 
-function 创建AI作答方(
-  信号: AbortSignal,
-  配置: { baseUrl: string; apiKey: string; model: string },
-  模型参数?: 调试模型参数,
-): (请求: 作答请求) => Promise<string> {
-  let 客户端 = new OpenAI({ apiKey: 配置.apiKey, baseURL: 配置.baseUrl.replace(/\/+$/u, '') })
-  let 会话消息: 消息[] = [
-    {
-      role: 'system',
-      content:
-        '请严格按照用户每一步的要求作答；如果要求按照 JSON Schema 输出，只输出单个合法 JSON 对象，不要附加代码块或额外解释。',
-    },
-  ]
-
-  return async (请求: 作答请求): Promise<string> => {
-    if (信号.aborted === true) throw new Error('调试任务已停止')
-    会话消息.push({ role: 'user', content: 请求.内容 })
-
-    let 额外参数 =
-      模型参数?.reasoningEffort === undefined
-        ? undefined
-        : 校验并复制额外请求参数({ reasoning_effort: 模型参数.reasoningEffort })
-
-    let 结果 = await 流式请求({
-      openai客户端: 客户端,
-      模型名称: 配置.model,
-      消息列表: 会话消息,
-      中断信号: 信号,
-      是否使用引导前缀: false,
-      温度: 模型参数?.temperature,
-      核采样: 模型参数?.topP,
-      最大输出token: 模型参数?.maxTokens,
-      额外请求参数: 额外参数,
-    })
-
-    if (结果.已中断 === true) throw new Error('调试任务已停止')
-    let 回复 = 结果.完整文本
-    if (回复.trim() === '') throw new Error('模型返回了空内容')
-    会话消息.push({ role: 'assistant', content: 回复 })
-    return 回复
-  }
-}
-
 export function 启动调试写作(参数: 启动调试参数): 写作任务 {
   确保开发模式()
   let 控制器 = new AbortController()
@@ -218,9 +176,15 @@ export function 启动调试写作(参数: 启动调试参数): 写作任务 {
   let 作答方 = 创建AI作答方(控制器.signal, 配置, 参数.modelParams)
 
   let 现在 = new Date().toISOString()
+  let 附加文本 = 参数.taskType === '新写' ? null : 参数.existingText
+  if (参数.taskType !== '新写' && (附加文本 === null || 附加文本.trim() === '')) {
+    throw new Error(`${参数.taskType}模式必须提供附加文本`)
+  }
   let 任务: 写作任务 = {
     id: globalThis.crypto.randomUUID(),
     request: 参数.request,
+    taskType: 参数.taskType,
+    existingText: 附加文本,
     previousTaskId: null,
     status: '运行中',
     createdAt: 现在,
@@ -266,8 +230,26 @@ export function 启动调试写作(参数: 启动调试参数): 写作任务 {
   调试任务表.set(任务.id, 记录项)
   for (let [键, 值] of 旧表.slice(0, 最大保留条数 - 1)) 调试任务表.set(键, 值)
 
+  if (参数.taskType !== '新写' && 附加文本 !== null) {
+    let 命题列表 = 附加文本
+      .split(/\r?\n/u)
+      .map((s) => s.trim())
+      .filter((s) => s !== '')
+    if (命题列表.length === 0) throw new Error('附加文本按行拆解后为空')
+    let 回答内容 = JSON.stringify({ 命题列表 })
+    let 提问内容 = `任务类型：${参数.taskType}\n用户需求：${参数.request}\n\n附加文本（已按换行拆分为初始命题）：\n${附加文本}`
+    记录项.消息.push(
+      { 序号: 1, 节点: '生成命题', 角色: '提问', 说明: null, 内容: 提问内容, 时间: 现在 },
+      { 序号: 2, 节点: '生成命题', 角色: '回答', 说明: null, 内容: 回答内容, 时间: 现在 },
+    )
+    记录项.任务 = { ...任务, status: '成功', elapsedMs: 0, text: JSON.stringify(命题列表, null, 2) }
+    void 保存调试存档({ task: 记录项.任务, messages: [...记录项.消息], meta: 记录项.元信息 })
+    void 调试写作集线器.广播({ 动态: { task: 记录项.任务, newMessages: 记录项.消息.slice(1) } })
+    return 记录项.任务
+  }
+
   let 指定: 指定搭配 = 参数.theories ?? {}
-  void 运行调试任务(记录项, 控制器, 作答方, 参数.existingText, 指定, 参数.lexicon)
+  void 运行调试任务(记录项, 控制器, 作答方, null, 指定, 参数.lexicon)
   return 任务
 }
 
@@ -287,6 +269,14 @@ export async function 删除调试写作(任务id: string): Promise<void> {
   if (已有.task.status === '运行中') throw new Error('任务还在运行，停止或结束后才能删除')
   调试任务表.delete(任务id)
   await 删除调试存档(任务id)
+  void 调试写作集线器.广播({
+    动态: {
+      task: 已有.task,
+      newMessages: [
+        { 序号: 0, 节点: '删除任务', 角色: '系统', 说明: '删除任务', 内容: 任务id, 时间: new Date().toISOString() },
+      ],
+    },
+  })
 }
 
 export async function 删除调试快照(任务id: string, 快照id列表: readonly string[]): Promise<void> {
@@ -455,6 +445,68 @@ async function 追加迭代记录到存档(
   })
   void 调试写作集线器.广播({ 动态: { task: 更新后任务, newMessages: 新增消息 } })
   return 快照id
+}
+
+export async function 追加操作快照到存档(参数: {
+  taskId: string | null
+  parentSnapshotId: string | null
+  mode: '瘦身分段' | '风格转译'
+  theoryHint: string
+  prompt: string
+  rawReply: string
+  items: readonly 演化数组项[]
+}): Promise<string | null> {
+  if (参数.taskId === null) return null
+  let 新快照id = `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
+  let 说明Parts = [参数.mode, ...(参数.theoryHint.trim() === '' ? [] : [参数.theoryHint.trim()])]
+  let 说明 = `${新快照id}::${参数.parentSnapshotId ?? ''}@@${说明Parts.join(' · ')}`
+  let 模拟参数: 迭代数组参数 = {
+    taskId: 参数.taskId,
+    parentSnapshotId: 参数.parentSnapshotId,
+    aiId: 'OPENKODO',
+    request: '',
+    items: [...参数.items],
+    mode: 参数.mode,
+    theoryHint: 参数.theoryHint,
+    instruction: '',
+  }
+  return await 追加迭代记录到存档(模拟参数, 参数.prompt, 参数.rawReply, 参数.items, null, 说明)
+}
+
+export async function 追加评审会话到存档(
+  任务id: string | null,
+  评审: {
+    snapshotId: string
+    step: number
+    action: '初始评估' | '前进' | '回退' | '达标结束'
+    score: number
+    passed: boolean
+    feedback: string
+    prompt: string
+    rawReply: string
+  },
+): Promise<void> {
+  if (任务id === null) return
+  let 现在 = new Date().toISOString()
+  let 构造消息 = (序号: number): 写作消息 => ({
+    序号,
+    节点: '评审会话',
+    角色: '系统',
+    说明: `${评审.snapshotId}@@${评审.action}::${String(评审.score)}`,
+    内容: JSON.stringify(评审),
+    时间: 现在,
+  })
+  let 内存项 = 调试任务表.get(任务id)
+  if (内存项 !== undefined) {
+    内存项.消息 = [...内存项.消息, 构造消息(内存项.消息.length)]
+  }
+  let 存档 = await 读取单条调试存档(任务id)
+  if (存档 === null) return
+  let 新消息 = 构造消息(存档.messages.length)
+  await 保存调试存档({ ...存档, messages: [...存档.messages, 新消息] }).catch((错误) => {
+    console.error('[say-as][writing-debug] 追加评审会话失败:', 错误)
+  })
+  void 调试写作集线器.广播({ 动态: { task: 存档.task, newMessages: [新消息] } })
 }
 
 export async function 广播自动推演日志(任务id: string | null, 文本: string): Promise<void> {

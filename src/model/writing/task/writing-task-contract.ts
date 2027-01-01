@@ -4,6 +4,9 @@ import { 未通过检查说明 } from './message-note'
 export let 写作任务状态Schema = z.enum(['运行中', '未完成', '成功', '失败'])
 export type 写作任务状态 = z.infer<typeof 写作任务状态Schema>
 
+export let 写作任务类型Schema = z.enum(['新写', '重写', '修改'])
+export type 写作任务类型 = z.infer<typeof 写作任务类型Schema>
+
 export let 流程节点Schema = z
   .object({
     名称: z.string(),
@@ -27,6 +30,8 @@ export let 写作任务摘要Schema = z
   .object({
     id: z.string(),
     request: z.string(),
+    taskType: 写作任务类型Schema.optional(),
+    existingText: z.string().nullable().optional(),
     previousTaskId: z.string().nullable(),
     status: 写作任务状态Schema,
     createdAt: z.string(),
