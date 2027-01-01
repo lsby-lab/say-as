@@ -1,8 +1,9 @@
 ﻿import { z } from 'zod'
 import { 全局资源 } from '../../global/global'
-import { 理论库, type 岗位 } from '../../model/writing/index'
+import { 全部评价标签, 反向标签预设组, 正向标签预设组 } from '../../model/writing/index'
 import {
   写作任务状态Schema,
+  写作任务类型Schema,
   启动写作参数Schema,
   提取已定问答,
   统计流程进度,
@@ -25,29 +26,14 @@ export type 写作MCP工具结果 = { content: { type: 'text'; text: string }[];
 
 export type 写作MCP工具定义 = { name: string; description: string; inputSchema: Record<string, unknown> }
 
-let 库 = new 理论库()
-
-function 可选理论(岗: 岗位, 说明: string): z.ZodOptional<z.ZodEnum<Record<string, string>>> {
-  return z.enum(库.列出可选(岗)).optional().describe(说明)
-}
-
-let 岗位说明: Record<岗位, string> = {
-  切入点: '定切入点和整篇怎么讲',
-  结构与衔接: '定段落顺序、节奏和过渡',
-  语气与用词: '定句式、语域和用词分寸',
-  内容与细节: '定取舍、留白和细节描写',
-  对话与视角: '定视角和人物怎么说话',
-}
-
-let 理论参数模式 = z
-  .object({
-    切入点: 可选理论('切入点', 岗位说明.切入点),
-    结构与衔接: 可选理论('结构与衔接', 岗位说明.结构与衔接),
-    语气与用词: 可选理论('语气与用词', 岗位说明.语气与用词),
-    内容与细节: 可选理论('内容与细节', 岗位说明.内容与细节),
-    对话与视角: 可选理论('对话与视角', 岗位说明.对话与视角),
-  })
-  .strict()
+let 正向标签列表文本 = 全部评价标签
+  .filter((项) => 项.方向 === '正向')
+  .map((项) => 项.名称)
+  .join('、')
+let 反向标签列表文本 = 全部评价标签
+  .filter((项) => 项.方向 === '反向')
+  .map((项) => 项.名称)
+  .join('、')
 
 let 写作参数模式 = z
   .object({
@@ -58,27 +44,38 @@ let 写作参数模式 = z
       .describe(
         '用户的完整要求，尽量用用户的原话。文章要用到的背景、事实、人名和数字一并放进来，开始前和用户聊过的内容也原样附上，不要替用户概括或补充要求',
       ),
+    task_type: 写作任务类型Schema
+      .optional()
+      .describe('任务类型：新写、重写、修改。不填时无原文默认新写，有 previous_task_id 或 existing_text 默认重写'),
     previous_task_id: z
       .string()
       .trim()
       .min(1)
       .optional()
-      .describe('接着修改之前某次任务的成稿时填它的 task_id，此时 request 只写修改意见'),
+      .describe('接着修改或重写之前某次任务的成稿时填它的 task_id，此时 request 写具体要求'),
     existing_text: z
       .string()
       .trim()
       .min(1)
       .optional()
-      .describe('要修改的稿件不是 Say As 写的时，填它的完整原文；与 previous_task_id 最多填一个'),
-    theories: 理论参数模式
+      .describe('要重写或修改的外部稿件原文；与 previous_task_id 最多填一个'),
+    positive_tags: z
+      .array(z.string().trim().min(1))
+      .min(1)
       .optional()
-      .describe('从零写作时，用户点名要用哪份理论才填，只填点名的那几项；没填的由程序抽签决定。修改稿件时不填'),
+      .describe(
+        `正向评分标签（默认：${正向标签预设组[0]?.标签列表.join('、') ?? ''}）。内置可选：${正向标签列表文本}，也可传自定义标签`,
+      ),
+    negative_tags: z
+      .array(z.string().trim().min(1))
+      .optional()
+      .describe(
+        `反向扣分标签（默认：${反向标签预设组[0]?.标签列表.join('、') ?? ''}）。内置可选：${反向标签列表文本}，也可传自定义标签`,
+      ),
+    target_score: z.number().int().min(1).max(100).optional().describe('目标通过分数线（1~100），默认 85'),
+    max_steps: z.number().int().min(1).max(12).optional().describe('最大演化轮数（1~12），默认 6'),
   })
   .strict()
-  .refine(
-    (值) => 值.theories === undefined || (值.previous_task_id === undefined && 值.existing_text === undefined),
-    '修改稿件时不能指定 theories',
-  )
 
 let 提交参数模式 = z
   .object({
@@ -137,14 +134,10 @@ export function 获得写作MCP工具定义列表(): 写作MCP工具定义[] {
     {
       name: 'write',
       description:
-        '新写、改稿、仿写或续写都用它。Say As 把写作拆成多个步骤，由你自己逐步作答，不需要另外的模型；用户能在工作台页面实时看到进度。' +
-        '调用后返回第一步的 prompt，请按其中的要求认真作答，用 submit_writing_step 提交，再继续回答返回的下一步，直到 status 为「成功」。' +
-        '不要跳过步骤自己写成稿。\n\n' +
-        '从零写作时，每次由不同的写作理论来管切入、讲法、结构、语气、细节和对话，所以同一个题目每次写出来都不一样。' +
-        '定切入那一步会要你给出八个回答，由程序抽一个往下写；八个都要认真想，抽中哪个就照哪个写，不要换成自己更喜欢的。' +
-        '小处要改，用 previous_task_id 接着修改；要整个换一种写法，就重新开始，不要用修改。\n\n' +
-        '开始之前先弄清要写什么、背景和事实是否齐全，缺了就问用户，不要自己编。遇到不懂或拿不准的地方，直接去问用户，等回答后再继续。用户表示交给你决定时，就放手去做。\n\n' +
-        '任务会停在当前步骤等你，可以和用户来回聊多轮。已提交的步骤不能修改。用户的回答请按原话带进后面的作答。',
+        '新写、重写或改稿都用它。Say As 采用「初始命题 → 严格评审打分 → 选理论演化 → 达标结束」的迭代循环，每一步都由你自己作答，不额外调用其他模型；用户能在工作台页面实时看到进度。\n\n' +
+        '调用后返回第一步的 prompt（新写先生成初始命题，重写/改稿由程序按行拆好后直接进入初始评估），请按 prompt 要求输出合法 JSON 并用 submit_writing_step 提交，再继续回答返回的下一步，直到 status 为「成功」。\n' +
+        '遇到评审步骤时请严格切换为客观评审视角，对照正/反向标签如实打分；遇到演化步骤时请从理论库挑选 1~3 个最对症的理论并输出完整数组。\n\n' +
+        '开始之前先弄清要写什么、背景和事实是否齐全，缺了就问用户，不要自己编。任务会停在当前步骤等你，可以和用户来回聊多轮后再提交。',
       inputSchema: 转换JSONSchema(写作参数模式),
     },
     {
@@ -259,10 +252,14 @@ export async function 执行写作MCP工具(
           用户id,
           启动写作参数Schema.parse({
             request: 参数.request,
+            taskType: 参数.task_type,
             previousTaskId: 参数.previous_task_id ?? null,
             existingText: 参数.existing_text ?? null,
+            positiveTags: 参数.positive_tags,
+            negativeTags: 参数.negative_tags,
+            targetScore: 参数.target_score,
+            maxSteps: 参数.max_steps,
           }),
-          参数.theories ?? {},
         )
         return 文本结果(await 描述动向(任务.id, 作答台))
       }

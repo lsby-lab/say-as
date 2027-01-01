@@ -1,11 +1,12 @@
 import { Kysely, type Selectable } from 'kysely'
 import { 集线器模型 } from '../../model/hub/hub-model'
 import {
-  写作记录Schema,
-  写作运行器,
-  type 写作记录,
-  type 写作进度,
-  type 指定搭配,
+  写作演化记录Schema,
+  写作演化运行器,
+  反向标签预设组,
+  正向标签预设组,
+  type 写作演化记录,
+  type 写作演化进度,
   type 步骤进度,
 } from '../../model/writing/index'
 import {
@@ -18,13 +19,13 @@ import {
   重置运行中节点,
   type 写作任务,
   type 写作任务摘要,
+  type 写作任务类型,
   type 写作动态,
   type 写作流程,
   type 写作消息,
   type 写作结束,
 } from '../../model/writing/task/writing-task-contract'
 import type { DB, writing_task } from '../../types/db'
-import { 随机抽签 } from './draw-lots'
 import { 任务主动停止错误, 智能体作答台 } from './writing-agent-desk'
 import { 获得写作任务运行环境 } from './writing-task-environment'
 
@@ -40,7 +41,7 @@ let 活跃消息表 = new Map<string, readonly 写作消息[]>()
 let 作答台表 = new Map<string, 智能体作答台>()
 let 停下运行表 = new Map<string, 停下运行>()
 
-type 任务存档 = Readonly<{ 任务: 写作任务; 记录: 写作记录 | null; 消息: readonly 写作消息[] }>
+type 任务存档 = Readonly<{ 任务: 写作任务; 记录: 写作演化记录 | null; 消息: readonly 写作消息[] }>
 
 /** 停止记录后续进度，并交出此刻的完整存档；写作已经得出结果时返回 null，结果照常保存。 */
 type 停下运行 = () => 任务存档 | null
@@ -195,9 +196,13 @@ export async function 启动写作任务(
   数据库: Kysely<DB>,
   用户id: string,
   参数: 启动写作参数,
-  指定: 指定搭配,
 ): Promise<{ 任务: 写作任务; 作答台: 智能体作答台 }> {
   let 原正文 = await 取得原正文(数据库, 用户id, 参数)
+  let 任务类型: 写作任务类型 = 参数.taskType ?? (原正文 === null ? '新写' : '重写')
+  let 正向标签 = 参数.positiveTags ?? [...(正向标签预设组[0]?.标签列表 ?? ['平实克制表达'])]
+  let 反向标签 = 参数.negativeTags ?? [...(反向标签预设组[0]?.标签列表 ?? [])]
+  let 目标分数 = 参数.targetScore ?? 85
+  let 最大步数 = 参数.maxSteps ?? 6
   let 作答台 = new 智能体作答台()
   let 现在 = new Date().toISOString()
   let 任务: 写作任务 = {
@@ -233,7 +238,15 @@ export async function 启动写作任务(
         作答台表.set(任务.id, 作答台)
         完成登记()
         try {
-          await 运行并记录(用户id, 任务, 作答台, { 原正文, 指定, 接着: null })
+          await 运行并记录(用户id, 任务, 作答台, {
+            原正文,
+            任务类型,
+            正向标签,
+            反向标签,
+            目标分数,
+            最大步数,
+            接着: null,
+          })
         } finally {
           停下运行表.delete(任务.id)
           活跃任务表.delete(任务.id)
@@ -294,7 +307,7 @@ export async function 恢复写作任务(
     .where('user_id', '=', 用户id)
     .executeTakeFirst()
   if (行 === undefined) throw new Error('没有找到这个写作任务')
-  let 旧记录 = 行.ir === null ? null : 写作记录Schema.safeParse(JSON.parse(行.ir))
+  let 旧记录 = 行.ir === null ? null : 写作演化记录Schema.safeParse(JSON.parse(行.ir))
   if (旧记录?.success === false) throw new Error('这个任务是用旧的写作流程做的，不能接着写，请重新开始一个')
   let 记录 = 旧记录?.data ?? null
   let 原正文 = await 取得原正文(数据库, 用户id, { previousTaskId: 任务.previousTaskId, existingText: 行.existing_text })
@@ -319,7 +332,11 @@ export async function 恢复写作任务(
         try {
           await 运行并记录(用户id, 恢复后任务, 作答台, {
             原正文,
-            指定: {},
+            任务类型: 记录?.taskType ?? (原正文 === null ? '新写' : '重写'),
+            正向标签: 记录?.positiveTags ?? [...(正向标签预设组[0]?.标签列表 ?? ['平实克制表达'])],
+            反向标签: 记录?.negativeTags ?? [...(反向标签预设组[0]?.标签列表 ?? [])],
+            目标分数: 记录?.targetScore ?? 85,
+            最大步数: 记录?.maxSteps ?? 6,
             接着: { 记录, 正文: 任务.text, 历史消息, 已用毫秒: 任务.elapsedMs ?? 0 },
           })
         } finally {
@@ -337,7 +354,7 @@ export async function 恢复写作任务(
   return { 任务: 恢复后任务, 作答台 }
 }
 
-function 转为展示消息({ 新消息 }: 写作进度, 序号: number): 写作消息[] {
+function 转为展示消息({ 新消息 }: 写作演化进度, 序号: number): 写作消息[] {
   if (新消息 === null) return []
   let { 阶段, 角色, 说明, 内容, 时间 } = 新消息
   return [{ 序号, 节点: 阶段, 角色, 说明: 说明 === '' ? null : 说明, 内容, 时间 }]
@@ -345,11 +362,15 @@ function 转为展示消息({ 新消息 }: 写作进度, 序号: number): 写作
 
 type 运行选项 = Readonly<{
   原正文: string | null
-  指定: 指定搭配
+  任务类型: 写作任务类型
+  正向标签: readonly string[]
+  反向标签: readonly string[]
+  目标分数: number
+  最大步数: number
   /** 从停下的地方接着写；重新开始时为 null。 */
   接着: Readonly<{
     /** 还没开始第一步就停下时为 null。 */
-    记录: 写作记录 | null
+    记录: 写作演化记录 | null
     正文: string | null
     历史消息: readonly 写作消息[]
     已用毫秒: number
@@ -360,7 +381,7 @@ async function 运行并记录(
   用户id: string,
   初始任务: 写作任务,
   作答台: 智能体作答台,
-  { 原正文, 指定, 接着 }: 运行选项,
+  { 原正文, 任务类型, 正向标签, 反向标签, 目标分数, 最大步数, 接着 }: 运行选项,
 ): Promise<void> {
   let 当前 = 初始任务
   let 开始 = Date.now()
@@ -374,7 +395,7 @@ async function 运行并记录(
   }
   广播([])
 
-  let 最新记录: 写作记录 | null = 接着?.记录 ?? null
+  let 最新记录: 写作演化记录 | null = 接着?.记录 ?? null
   let 已停下 = false
   let 已得出结果 = false
   let 计算耗时 = (): number => 耗时基数 + (Date.now() - 开始)
@@ -419,11 +440,15 @@ async function 运行并记录(
 
   let 结束: 写作结束
   try {
-    let 运行器 = new 写作运行器({ 作答方: (请求): Promise<string> => 作答台.作答(请求), 抽签: 随机抽签 })
+    let 运行器 = new 写作演化运行器({ 作答方: (请求): Promise<string> => 作答台.作答(请求) })
     let 结果 = await 运行器.运行({
       需求: 当前.request,
+      任务类型,
       原正文,
-      指定,
+      正向标签,
+      反向标签,
+      目标分数,
+      最大步数,
       恢复: 接着 === null || 接着.记录 === null ? null : { 记录: 接着.记录, 正文: 接着.正文 },
       进度回调: (进度): void => {
         if (已停下 === true) return

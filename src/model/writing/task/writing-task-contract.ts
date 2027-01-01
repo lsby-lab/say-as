@@ -70,10 +70,15 @@ export type 写作结束 = Pick<写作任务, 'status' | 'text' | 'error'>
 export let 启动写作参数Schema = z
   .object({
     request: z.string().trim().min(1),
+    taskType: 写作任务类型Schema.optional(),
     /** 接着修改某次任务的稿件。 */
     previousTaskId: z.string().min(1).nullable(),
     /** 接着修改用户自己带来的稿件；与 previousTaskId 最多填一个。 */
     existingText: z.string().trim().min(1).nullable(),
+    positiveTags: z.array(z.string().trim().min(1)).min(1).optional(),
+    negativeTags: z.array(z.string().trim().min(1)).optional(),
+    targetScore: z.number().int().min(1).max(100).optional(),
+    maxSteps: z.number().int().min(1).max(12).optional(),
   })
   .strict()
   .refine((值) => 值.previousTaskId === null || 值.existingText === null, '不能同时指定之前的任务和现成的稿件')
