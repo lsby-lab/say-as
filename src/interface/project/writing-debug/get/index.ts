@@ -2,6 +2,7 @@ import { JSON参数解析插件, 常用接口返回器, 接口, 接口逻辑 } f
 import { Left, Right } from '@lsby/ts-fp-data'
 import { z } from 'zod'
 import { 读取调试任务 } from '../../../../interface-logic/writing/writing-debug-logic'
+import { 调试元信息Schema } from '../../../../interface-logic/writing/writing-debug-store'
 import { 写作任务Schema, 写作消息Schema } from '../../../../model/writing/task/writing-task-contract'
 
 let 接口路径 = '/api/project/writing-debug/get' as const
@@ -23,5 +24,8 @@ export default new 接口(
   接口路径,
   接口方法,
   接口逻辑实现,
-  new 常用接口返回器(z.string(), z.object({ task: 写作任务Schema, messages: z.array(写作消息Schema) }).strip()),
+  new 常用接口返回器(
+    z.string(),
+    z.object({ task: 写作任务Schema, messages: z.array(写作消息Schema), meta: 调试元信息Schema.nullable() }).strip(),
+  ),
 )

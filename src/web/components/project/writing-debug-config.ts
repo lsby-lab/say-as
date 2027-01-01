@@ -229,10 +229,34 @@ export type 快照评审信息 = Readonly<{
   step: number
   action: '初始评估' | '前进' | '回退' | '达标结束'
   score: number
-  passed: boolean
   feedback: string
   prompt: string
   rawReply: string
+}>
+
+export type 自动演化运行元数据 = Readonly<{
+  aiId: string
+  model: string
+  baseUrl: string
+  modelParams: Record<string, unknown>
+  positiveTags: string[]
+  negativeTags: string[]
+  targetScore: number
+  maxSteps: number
+  parentSnapshotId: string | null
+  startedAt: string
+  operatorSystemPrompt?: string | undefined
+  judgeSystemPrompt?: string | undefined
+}>
+
+export type 任务元数据 = Readonly<{
+  aiId: string
+  model: string
+  baseUrl: string
+  modelParams: Record<string, unknown>
+  theories: Record<string, string>
+  existingText: string | null
+  autoEvolveRuns?: 自动演化运行元数据[] | undefined
 }>
 
 export type 演化快照 = Readonly<{
@@ -252,7 +276,6 @@ let 评审内容Schema = z.object({
   step: z.number(),
   action: z.enum(['初始评估', '前进', '回退', '达标结束']),
   score: z.number(),
-  passed: z.boolean(),
   feedback: z.string(),
   prompt: z.string(),
   rawReply: z.string(),
@@ -265,8 +288,8 @@ export function 提取评审映射(消息列表: readonly 写作消息[]): Map<s
     try {
       let 解析 = 评审内容Schema.safeParse(JSON.parse(消息.内容))
       if (解析.success === true) {
-        let { snapshotId, step, action, score, passed, feedback, prompt, rawReply } = 解析.data
-        映射.set(snapshotId, { step, action, score, passed, feedback, prompt, rawReply })
+        let { snapshotId, step, action, score, feedback, prompt, rawReply } = 解析.data
+        映射.set(snapshotId, { step, action, score, feedback, prompt, rawReply })
       }
     } catch {
       // 忽略格式异常的评审消息

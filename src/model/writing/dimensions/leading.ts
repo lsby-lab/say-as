@@ -1,6 +1,9 @@
 ﻿import type { 维度资料 } from '../dimension/dimension'
+import { 先行组织者 } from '../theories/advance-organizer'
 import { 冰山理论 } from '../theories/iceberg'
+import { 信息缺口理论 } from '../theories/information-gap'
 import { 信息结构理论 } from '../theories/information-structure'
+import { 说服三要素 } from '../theories/rhetorical-appeals'
 import { 修辞结构理论 } from '../theories/rhetorical-structure'
 
 export let 切入点维度: 维度资料 = {
@@ -17,8 +20,8 @@ export let 切入点维度: 维度资料 = {
     {
       理论: 信息结构理论,
       提示词: [
-        '读者读完这一篇后，认识应该从哪里走到哪里？哪一个“大家原本以为”和“实际并非如此”的对比焦点最能把人拉住？',
-        '找出最能制造认知反差的那一点当作全篇焦点，顺着“读者原本已知 -> 真正想推出来的新焦点”去定切入角度。',
+        '这一篇谈论的话题是什么，读者读之前已经默认了什么？',
+        '把读者不能预先推知、最想让他知道的一点定为全篇焦点。',
       ],
     },
     {
@@ -28,5 +31,14 @@ export let 切入点维度: 维度资料 = {
         '先立住最核心的主张或画面骨架，再决定从哪一面展开辅助材料把它托起来。',
       ],
     },
+    {
+      理论: 信息缺口理论,
+      提示词: [
+        '先唤起读者已有的认识，再指出其中缺的或错的那一块，让读者想知道答案。',
+        '缺口要在正文里真正补上，不只吊胃口。',
+      ],
+    },
+    { 理论: 先行组织者, 提示词: ['进入细节前先给一个读者接得住的整体框架。'] },
+    { 理论: 说服三要素, 提示词: ['按读者和题目决定从可信度、切身感受还是道理切入，并让另外两者配合。'] },
   ],
 }

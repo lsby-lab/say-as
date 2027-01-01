@@ -9,19 +9,19 @@ import {
   type 自动演化结果,
   type 自动演化请求,
 } from '../../model/writing/index'
+import { 展开动作说明, 演化动作列表, type 演化动作 } from '../../model/writing/runtime/iterate-prompts'
 import { 演化数组项Schema, type 演化数组项 } from './writing-debug-iterate'
 
 let 评审输出Schema = z
   .object({
     score: z.number().int().min(0).max(100).describe('综合评分，0到100之间的整数'),
-    passed: z.boolean().describe('是否达到要求并可通过'),
     feedback: z.string().trim().min(1).describe('具体扣分点、亮点及可执行修改意见'),
   })
   .strict()
 
 let 操作输出Schema = z
   .object({
-    mode: z.enum(['瘦身分段', '风格转译']).describe('本次选择的演化动作'),
+    mode: z.enum(演化动作列表).describe('本次选择的演化动作'),
     theoryHint: z.string().trim().min(1).describe('从理论库挑选1到3个理论名称，多个用 / 分隔'),
     instruction: z.string().describe('本次针对性操作说明（可为空字符串）'),
     结果数组: z.array(演化数组项Schema).min(1).describe('演化后的完整文章数组'),
@@ -45,6 +45,7 @@ async function 发送会话轮次<T extends z.ZodTypeAny>(params: {
   userPrompt: string
   schema: T
   temperature: number
+  topP?: number | undefined
   maxTokens?: number | undefined
   reasoningEffort?: 'low' | 'medium' | 'high' | undefined
 }): Promise<{ data: z.infer<T>; rawReply: string }> {
@@ -65,6 +66,7 @@ async function 发送会话轮次<T extends z.ZodTypeAny>(params: {
       消息列表: params.messages,
       是否使用引导前缀: false,
       温度: params.temperature,
+      核采样: params.topP,
       最大输出token: params.maxTokens,
       额外请求参数: 额外参数,
     })
@@ -95,7 +97,6 @@ export type 评审记录载荷 = Readonly<{
   step: number
   action: '初始评估' | '前进' | '回退' | '达标结束'
   score: number
-  passed: boolean
   feedback: string
   prompt: string
   rawReply: string
@@ -103,7 +104,7 @@ export type 评审记录载荷 = Readonly<{
 
 export type 操作产出载荷 = Readonly<{
   parentSnapshotId: string | null
-  mode: '瘦身分段' | '风格转译'
+  mode: 演化动作
   theoryHint: string
   prompt: string
   rawReply: string
@@ -115,43 +116,43 @@ export async function 执行自动演化循环(
   回调: Readonly<{
     保存操作快照: (产出: 操作产出载荷) => Promise<string | null>
     保存评审记录: (记录: 评审记录载荷) => Promise<void>
+    保存系统提示词?: (载荷: { operatorSystemPrompt: string; judgeSystemPrompt: string }) => Promise<void>
     写实时日志: (文本: string) => void
   }>,
 ): Promise<自动演化结果> {
   let 理论清单 = 全部理论.map((t) => `- ${t.名称}（${t.出处}）：${t.解释}`).join('\n')
 
-  let 评审会话: 消息[] = [
-    {
-      role: 'system',
-      content: [
-        '你是严格的写作评审专家。根据用户需求与正/反向评分标准，对每一轮提交的文章进行客观打分并给出可执行的修改意见。',
-        `用户需求：${参数.request}`,
-        `通过分数线：${String(参数.targetScore)} / 100`,
-        `【正向评分标准（满足越多越高分）】：\n${展开评价标签说明(参数.positiveTags)}`,
-        `【反向扣分标准（出现则大幅扣分并在修改意见中点名）】：\n${展开评价标签说明(参数.negativeTags)}`,
-        `请严格按照以下 JSON Schema 输出单个合法 JSON 对象（不要附加解释）：\n${转换Schema文本(评审输出Schema)}`,
-      ].join('\n\n'),
-    },
-  ]
+  let 评审系统提示词 = [
+    '你是严格的写作评审专家。根据用户需求与正/反向评分标准，对每一轮提交的文章进行客观打分并给出可执行的修改意见。',
+    `用户需求：${参数.request}`,
+    `通过分数线：${String(参数.targetScore)} / 100`,
+    `【正向评分标准（满足越多越高分）】：\n${展开评价标签说明(参数.positiveTags)}`,
+    `【反向扣分标准（出现则大幅扣分并在修改意见中点名）】：\n${展开评价标签说明(参数.negativeTags)}`,
+    `请严格按照以下 JSON Schema 输出单个合法 JSON 对象（不要附加解释）：\n${转换Schema文本(评审输出Schema)}`,
+  ].join('\n\n')
+
+  let 评审会话: 消息[] = [{ role: 'system', content: 评审系统提示词 }]
+
+  let 操作系统提示词 = [
+    '你是写作演化操作者。根据用户需求、评审修改意见与理论库，挑选最对症的理论执行演化，并输出演化后的完整数组 JSON。',
+    `用户需求：${参数.request}`,
+    `【可选理论库】：\n${理论清单}`,
+    [
+      '执行规则：',
+      '1. 针对每轮评审修改意见，从理论库挑选 1~3 个最对症的理论，并从下列动作中选择一个：',
+      展开动作说明(演化动作列表),
+      '2. 按所选动作处理当前数据，输出完整的 `结果数组`。',
+    ].join('\n'),
+    `请严格按照以下 JSON Schema 输出单个合法 JSON 对象（不要附加解释）：\n${转换Schema文本(操作输出Schema)}`,
+  ].join('\n\n')
 
   let 操作会话: 消息[] = [
-    {
-      role: 'system',
-      content: [
-        '你是写作演化操作者。根据用户需求、评审修改意见与理论库，挑选最对症的理论执行全篇演化，并输出演化后的完整数组 JSON。',
-        `用户需求：${参数.request}`,
-        `【可选理论库】：\n${理论清单}`,
-        [
-          '执行规则：',
-          '1. 针对每轮评审修改意见，从理论库挑选 1~3 个最对症的理论，并选择动作「瘦身分段」（合并碎段、重构骨架）或「风格转译」（调整表达、引入、衔接与语域）；',
-          '2. 对当前数据进行全篇演化，输出完整的 `结果数组`（保留核心事实，不要丢失重要内容）。',
-        ].join('\n'),
-        `请严格按照以下 JSON Schema 输出单个合法 JSON 对象（不要附加解释）：\n${转换Schema文本(操作输出Schema)}`,
-      ].join('\n\n'),
-    },
+    { role: 'system', content: 操作系统提示词 },
     { role: 'user', content: `用户需求：${参数.request}\n请给出当前待演化的初始命题数组。` },
     { role: 'assistant', content: JSON.stringify({ 结果数组: 参数.items }) },
   ]
+
+  await 回调.保存系统提示词?.({ operatorSystemPrompt: 操作系统提示词, judgeSystemPrompt: 评审系统提示词 })
 
   let 构建评审提问 = (当前数据: readonly 演化数组项[], 轮次说明: string): string => {
     let 段落列表 = 拍平数组为段落列表(当前数据)
@@ -183,9 +184,10 @@ export async function 执行自动演化循环(
     userPrompt: 初始提问,
     schema: 评审输出Schema,
     temperature: 0.1,
+    topP: 参数.modelParams?.topP,
     reasoningEffort: 参数.modelParams?.reasoningEffort,
   })
-  let 初始通过 = 初始评审.data.passed === true || 初始评审.data.score >= 参数.targetScore
+  let 初始通过 = 初始评审.data.score >= 参数.targetScore
   回调.写实时日志(
     `初始评估：${String(初始评审.data.score)} 分（${初始通过 ? '已通过' : '未通过'}）\n修改意见：${初始评审.data.feedback}`,
   )
@@ -195,7 +197,6 @@ export async function 执行自动演化循环(
       step: 0,
       action: '初始评估',
       score: 初始评审.data.score,
-      passed: 初始通过,
       feedback: 初始评审.data.feedback,
       prompt: 初始提问,
       rawReply: 初始评审.rawReply,
@@ -233,6 +234,7 @@ export async function 执行自动演化循环(
       userPrompt: 操作提问,
       schema: 操作输出Schema,
       temperature: 参数.modelParams?.temperature ?? 0.7,
+      topP: 参数.modelParams?.topP,
       maxTokens: 参数.modelParams?.maxTokens,
       reasoningEffort: 参数.modelParams?.reasoningEffort,
     })
@@ -257,11 +259,12 @@ export async function 执行自动演化循环(
       userPrompt: 评审提问,
       schema: 评审输出Schema,
       temperature: 0.1,
+      topP: 参数.modelParams?.topP,
       reasoningEffort: 参数.modelParams?.reasoningEffort,
     })
 
     let 分数 = 评审响应.data.score
-    let 通过 = 评审响应.data.passed === true || 分数 >= 参数.targetScore
+    let 通过 = 分数 >= 参数.targetScore
     let 意见 = 评审响应.data.feedback
 
     if (分数 > 最优分数) {
@@ -277,7 +280,6 @@ export async function 执行自动演化循环(
         step,
         action: 动作,
         score: 分数,
-        passed: 通过,
         feedback: 意见,
         prompt: 评审提问,
         rawReply: 评审响应.rawReply,
@@ -292,7 +294,6 @@ export async function 执行自动演化循环(
       theoryHint: 操作响应.data.theoryHint,
       instruction: 操作响应.data.instruction,
       score: 分数,
-      passed: 通过,
       feedback: 意见,
       action: 动作,
     })

@@ -1,5 +1,10 @@
 import { 全部理论, type 自动演化结果 } from '../../../model/writing/index'
-import { 预览迭代提示词 } from '../../../model/writing/runtime/iterate-prompts'
+import {
+  手动动作列表,
+  是迭代操作模式,
+  预览迭代提示词,
+  type 迭代操作模式,
+} from '../../../model/writing/runtime/iterate-prompts'
 import { 组件基类 } from '../../base/base'
 import { 创建元素 } from '../../global/tools/create-element'
 import { 普通按钮 } from '../general/base/base-button'
@@ -8,7 +13,7 @@ import { 写作自动演化面板组件, type 自动演化触发详情 } from '.
 
 export type { 自动演化触发详情 }
 
-export type 迭代操作模式 = '瘦身分段' | '风格转译' | '抽签变体' | '拍平正文'
+export type { 迭代操作模式 }
 
 export type 演化触发详情 = Readonly<{ mode: 迭代操作模式; theoryHint: string; instruction: string }>
 
@@ -102,9 +107,7 @@ export class 写作右侧演化面板组件 extends 组件基类<发出事件类
   private 自动容器 = 创建元素('div', { className: 'panel-inner auto-inner' })
 
   private 模式选择 = 创建元素('select', {
-    children: (['瘦身分段', '风格转译', '抽签变体', '拍平正文'] as const).map((项) =>
-      创建元素('option', { value: 项, textContent: 项 }),
-    ),
+    children: 手动动作列表.map((项) => 创建元素('option', { value: 项, textContent: 项 })),
   })
   private 理论输入 = 创建元素('input', { type: 'text', placeholder: '点选或输入理论名' })
   private 指令输入 = 创建元素('textarea', { rows: 3, placeholder: '独立指导说明（如：更冷酷、删掉枝节）' })
@@ -238,14 +241,14 @@ export class 写作右侧演化面板组件 extends 组件基类<发出事件类
 
   private 更新提示词预览(): void {
     let 模式 = this.模式选择.value
-    if (模式 !== '瘦身分段' && 模式 !== '风格转译' && 模式 !== '抽签变体' && 模式 !== '拍平正文') return
+    if (!是迭代操作模式(模式)) return
     this.完整提示框.textContent = 预览迭代提示词({ 模式, 理论: this.理论输入.value, 指令: this.指令输入.value })
   }
 
   private 点击演化(): void {
     if (this.正在演化 === true) return
     let 模式 = this.模式选择.value
-    if (模式 !== '瘦身分段' && 模式 !== '风格转译' && 模式 !== '抽签变体' && 模式 !== '拍平正文') return
+    if (!是迭代操作模式(模式)) return
     this.派发事件('触发演化', { mode: 模式, theoryHint: this.理论输入.value, instruction: this.指令输入.value })
   }
 }

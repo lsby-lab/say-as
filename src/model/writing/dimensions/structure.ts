@@ -1,8 +1,15 @@
 import type { 维度资料 } from '../dimension/dimension'
+import { 语步分析 } from '../theories/cars'
+import { 认知负荷理论 } from '../theories/cognitive-load'
+import { 尾焦点原则 } from '../theories/end-focus'
+import { 戏剧金字塔 } from '../theories/freytag'
+import { 已知新信息原则 } from '../theories/given-new'
 import { 信息结构理论 } from '../theories/information-structure'
 import { 叙事时间视角 } from '../theories/narrative-time'
 import { 圆周句与松散句 } from '../theories/periodic-sentence'
+import { 金字塔原理 } from '../theories/pyramid'
 import { 修辞结构理论 } from '../theories/rhetorical-structure'
+import { 故事与情节 } from '../theories/story-plot'
 
 export let 结构与衔接维度: 维度资料 = {
   名称: '结构与衔接',
@@ -11,8 +18,7 @@ export let 结构与衔接维度: 维度资料 = {
     {
       理论: 信息结构理论,
       提示词: [
-        '每一段开头先顺手接住上一段刚说过的人或事（已知信息），再把这一段真正想说的新判断或新转折放到句尾和段尾。',
-        '不要平铺直叙地把大事小事按流水账平均写；重要焦点放慢脚步多给几句，顺理成章的过场一句话带过。',
+        '让读者看清每段在谈什么、要告诉他什么新东西。',
         '需要制造反差时，把“大家以为的”和“实际发生的”挨着摆在一起，少用“然而”“但是”硬转，让事实自己撞出对比。',
       ],
     },
@@ -38,5 +44,12 @@ export let 结构与衔接维度: 维度资料 = {
         '用完整的从句、递进和让步关系把事实与观点咬合在一起，让读者一口气顺着逻辑滑下去，而不是自己去猜碎片句子之间的关联。',
       ],
     },
+    { 理论: 已知新信息原则, 提示词: ['段首先接住上文刚说过的人或事，再引出新判断。'] },
+    { 理论: 尾焦点原则, 提示词: ['把本句或本段最要紧的新信息放在收尾处。'] },
+    { 理论: 金字塔原理, 提示词: ['说明和汇报类文字先亮结论，同一层只放同一类的理由。'] },
+    { 理论: 语步分析, 提示词: ['论述类开头依次交代讨论的领域、尚缺什么、本文补什么。'] },
+    { 理论: 故事与情节, 提示词: ['事件之间写出因果，不只是“然后”“又然后”。'] },
+    { 理论: 戏剧金字塔, 提示词: ['叙事类文章让张力逐步升高，高潮之后尽快收束。'] },
+    { 理论: 认知负荷理论, 提示词: ['一段只引入少量新概念，相关信息放在一起，删去分散注意的枝节。'] },
   ],
 }

@@ -1,6 +1,6 @@
 import type { 写作任务摘要 } from '../../../model/writing/task/writing-task-contract'
 import { 创建元素 } from '../../global/tools/create-element'
-import { 拍平数组为预览, type 演化快照, type 演化数组项 } from './writing-debug-config'
+import { 拍平数组为预览, type 任务元数据, type 演化快照, type 演化数组项 } from './writing-debug-config'
 
 export type 底部视图 = '操作会话' | '评审会话' | '演化流程'
 
@@ -57,12 +57,7 @@ function 渲染带长文折叠内容(文本: string, 整段可折叠: boolean): 
       ]
     }
   }
-  let 标记们 = [
-    '当前数据（完整 JSON 数组）：\n',
-    '当前完整结构：\n',
-    '当前文章（共 ',
-    '附加文本（已按换行拆分为初始命题）：\n',
-  ]
+  let 标记们 = ['当前数据（完整 JSON 数组）：\n', '当前完整结构：\n', '当前文章（共 ', '附加文本：\n']
   let 分段 = 文本.split('\n\n')
   let 结果: HTMLElement[] = []
   let 跳过索引 = -1
@@ -214,6 +209,113 @@ function 渲染演化流程图(
   return 创建元素('div', { className: 'flow-track', children: 节点列表 })
 }
 
+function 创建标签行(标题: string, 标签们: readonly string[]): HTMLElement {
+  return 创建元素('div', {
+    style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px', marginTop: '6px' },
+    children: [
+      创建元素('span', { textContent: `${标题}：`, style: { color: 'var(--次要文字颜色)', fontSize: '12px' } }),
+      ...(标签们.length === 0
+        ? [创建元素('span', { textContent: '无', style: { color: 'var(--次要文字颜色)', fontSize: '12px' } })]
+        : 标签们.map((标签) =>
+            创建元素('span', {
+              textContent: 标签,
+              style: {
+                padding: '2px 8px',
+                borderRadius: '999px',
+                fontSize: '12px',
+                border: '1px solid var(--边框颜色)',
+                backgroundColor: 'var(--面板背景色)',
+              },
+            }),
+          )),
+    ],
+  })
+}
+
+function 渲染任务元数据(当前任务: 写作任务摘要, 元数据?: 任务元数据 | null): HTMLElement {
+  let 基础行们: string[] = [
+    `任务 ID：${当前任务.id}`,
+    `任务类型：${当前任务.taskType ?? '新写'}`,
+    `状态：${当前任务.status}`,
+    `创建时间：${当前任务.createdAt}`,
+  ]
+  if (元数据 !== undefined && 元数据 !== null) {
+    基础行们.push(`模型：${元数据.aiId} (${元数据.model})`, `接口：${元数据.baseUrl}`)
+    let 参数项们 = Object.entries(元数据.modelParams).filter(([, 值]) => 值 !== undefined)
+    if (参数项们.length > 0) {
+      基础行们.push(`模型参数：${参数项们.map(([键, 值]) => `${键}=${String(值)}`).join(', ')}`)
+    }
+    let 理论项们 = Object.entries(元数据.theories)
+    基础行们.push(
+      `指定理论：${理论项们.length === 0 ? '未指定' : 理论项们.map(([岗, 名]) => `${岗}=${名}`).join(' · ')}`,
+    )
+  } else {
+    基础行们.push('元数据：暂无记录')
+  }
+
+  let 基础卡片 = 创建元素('div', {
+    className: 'diff-item',
+    children: [
+      创建元素('div', { className: 'diff-title', textContent: '任务元数据' }),
+      创建元素('div', { className: 'diff-content', textContent: 基础行们.join('\n') }),
+    ],
+  })
+
+  let 推演列表 = 元数据?.autoEvolveRuns ?? []
+  let 推演卡片们: HTMLElement[] =
+    推演列表.length === 0
+      ? [
+          创建元素('div', {
+            className: 'diff-item',
+            children: [
+              创建元素('div', { className: 'diff-title', textContent: '自动推演配置' }),
+              创建元素('div', { className: 'diff-content', textContent: '暂无自动推演记录' }),
+            ],
+          }),
+        ]
+      : [...推演列表].reverse().map((轮次, 下标) => {
+          let 编号 = 推演列表.length - 下标
+          let 参数文本 = Object.entries(轮次.modelParams)
+            .filter(([, 值]) => 值 !== undefined)
+            .map(([键, 值]) => `${键}=${String(值)}`)
+            .join(', ')
+          let 概要 = [
+            `开始时间：${轮次.startedAt}`,
+            `模型：${轮次.aiId} (${轮次.model})`,
+            `目标分数：${String(轮次.targetScore)} · 最大步数：${String(轮次.maxSteps)}`,
+            `起点快照：${轮次.parentSnapshotId ?? '根节点'}`,
+            ...(参数文本 === '' ? [] : [`模型参数：${参数文本}`]),
+          ].join('\n')
+          return 创建元素('div', {
+            className: 'diff-item',
+            children: [
+              创建元素('div', { className: 'diff-title', textContent: `自动推演 #${String(编号)}` }),
+              创建元素('div', { className: 'diff-content', textContent: 概要 }),
+              创建标签行('正向标签', 轮次.positiveTags),
+              创建标签行('反向标签', 轮次.negativeTags),
+            ],
+          })
+        })
+
+  return 创建元素('div', { className: 'diff-box', children: [基础卡片, ...推演卡片们] })
+}
+
+function 渲染系统提示词折叠(标题: string, 内容: string | undefined): HTMLElement[] {
+  if (内容 === undefined || 内容.trim() === '') return []
+  return [
+    创建元素('details', {
+      style: { marginBottom: '10px', color: 'var(--次要文字颜色)', fontSize: '12px' },
+      children: [
+        创建元素('summary', { textContent: `${标题}（点击展开）`, style: { cursor: 'pointer', marginBottom: '8px' } }),
+        创建元素('div', {
+          className: 'diff-item',
+          children: [创建元素('div', { className: 'diff-content', textContent: 内容 })],
+        }),
+      ],
+    }),
+  ]
+}
+
 export function 渲染底栏面板内容(
   视图: 底部视图,
   Tab按钮们: ReadonlyMap<底部视图, HTMLButtonElement>,
@@ -222,21 +324,26 @@ export function 渲染底栏面板内容(
   全部快照: readonly 演化快照[],
   点击节点: (id: string) => void,
   当前任务?: 写作任务摘要,
-  任务提示词?: string,
+  元数据?: 任务元数据 | null,
 ): void {
-  for (let [项, 按钮] of Tab按钮们.entries()) {
-    按钮.dataset['active'] = String(项 === 视图)
-  }
+  let 首个按钮 = Tab按钮们.values().next().value
+  let tab栏 = 首个按钮?.parentElement ?? null
   if (当前快照 === undefined) {
-    if (当前任务 !== undefined && 视图 === '操作会话') {
-      let 提示文本 = 格式化顶层任务文本(当前任务, 任务提示词)
-      内容容器.replaceChildren(创建对比块视图('原始命令与附加文本', 提示文本, '当前状态', 当前任务.status))
+    if (tab栏 !== null) tab栏.style.display = 'none'
+    if (当前任务 !== undefined) {
+      内容容器.replaceChildren(渲染任务元数据(当前任务, 元数据))
       return
     }
-    内容容器.textContent = '暂无会话记录'
+    内容容器.textContent = '暂无任务记录'
     return
   }
 
+  if (tab栏 !== null) tab栏.style.display = ''
+  for (let [项, 按钮] of Tab按钮们.entries()) {
+    按钮.dataset['active'] = String(项 === 视图)
+  }
+
+  let 最新推演 = 元数据?.autoEvolveRuns?.[元数据.autoEvolveRuns.length - 1]
   let 链路 = 追溯完整会话链(当前快照, 全部快照)
   if (视图 === '操作会话') {
     let 当前块 = 创建对比块视图(
@@ -256,7 +363,10 @@ export function 渲染底栏面板内容(
         true,
       )
     })
-    内容容器.replaceChildren(...渲染会话带历史折叠(当前块, 历史块们))
+    内容容器.replaceChildren(
+      ...渲染系统提示词折叠('系统提示词（含可选理论库与执行规则）', 最新推演?.operatorSystemPrompt),
+      ...渲染会话带历史折叠(当前块, 历史块们),
+    )
     return
   }
   if (视图 === '评审会话') {
@@ -270,7 +380,7 @@ export function 渲染底栏面板内容(
     let 当前评审块 = 创建对比块视图(
       `评审提问 · ${当前快照.标签}`,
       当前快照.evalInfo.prompt,
-      `评审回复 · ${String(当前快照.evalInfo.score)}分（${当前快照.evalInfo.passed ? '通过' : '未通过'} · ${当前快照.evalInfo.action}）`,
+      `评审回复 · ${String(当前快照.evalInfo.score)}分（${当前快照.evalInfo.action}）`,
       当前快照.evalInfo.rawReply,
     )
     let 历史评审块们 = 有评审链路
@@ -279,11 +389,14 @@ export function 渲染底栏面板内容(
         创建对比块视图(
           `评审提问 · ${节点.标签}`,
           节点.evalInfo.prompt,
-          `评审回复 · ${String(节点.evalInfo.score)}分（${节点.evalInfo.passed ? '通过' : '未通过'}）`,
+          `评审回复 · ${String(节点.evalInfo.score)}分（${节点.evalInfo.action}）`,
           节点.evalInfo.rawReply,
         ),
       )
-    内容容器.replaceChildren(...渲染会话带历史折叠(当前评审块, 历史评审块们))
+    内容容器.replaceChildren(
+      ...渲染系统提示词折叠('系统提示词（含正/反向评分标准）', 最新推演?.judgeSystemPrompt),
+      ...渲染会话带历史折叠(当前评审块, 历史评审块们),
+    )
     return
   }
   内容容器.replaceChildren(渲染演化流程图(当前快照, 全部快照, 点击节点))

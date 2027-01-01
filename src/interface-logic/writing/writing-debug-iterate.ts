@@ -3,7 +3,7 @@ import OpenAI from 'openai'
 import { z } from 'zod'
 import { 获得调试AI配置 } from '../../global/env/env'
 import { type 作答请求 } from '../../model/writing/index'
-import { 展开理论资料, 获取动作提示词 } from '../../model/writing/runtime/iterate-prompts'
+import { 展开理论资料, 手动动作列表, 获取动作提示词 } from '../../model/writing/runtime/iterate-prompts'
 import { 随机抽签 } from './draw-lots'
 
 export type 演化数组项 = string | 演化数组项[]
@@ -11,7 +11,7 @@ export let 演化数组项Schema: z.ZodType<演化数组项> = z.lazy(() =>
   z.union([z.string().min(1), z.array(演化数组项Schema).min(1)]),
 )
 
-export let 迭代数组模式Schema = z.enum(['瘦身分段', '风格转译', '抽签变体', '拍平正文'])
+export let 迭代数组模式Schema = z.enum(手动动作列表)
 export type 迭代数组模式 = z.infer<typeof 迭代数组模式Schema>
 
 let 迭代模型参数Schema = z
@@ -44,11 +44,7 @@ let 迭代数组结果Schema = z
 
 let 抽签变体结果Schema = z
   .object({
-    候选列表: z
-      .array(z.array(演化数组项Schema).min(1))
-      .min(3)
-      .max(6)
-      .describe('3到6个风格和切入完全不同的候选改写数组'),
+    候选列表: z.array(z.array(演化数组项Schema).min(1)).length(4).describe('4个风格和切入完全不同的候选改写数组'),
   })
   .strict()
 
@@ -74,6 +70,8 @@ function 构建迭代提示词(参数: 迭代数组参数): string {
   switch (参数.mode) {
     case '瘦身分段':
     case '风格转译':
+    case '增补深化':
+    case '定点修订':
       return [
         公共头,
         '',
@@ -89,8 +87,6 @@ function 构建迭代提示词(参数: 迭代数组参数): string {
         '',
         `请严格按照以下 JSON Schema 输出单个合法 JSON 对象：\n${转换Schema文本(抽签变体结果Schema)}`,
       ].join('\n')
-    case '拍平正文':
-      return [公共头, '', 动作任务].join('\n')
   }
 }
 
@@ -150,13 +146,7 @@ export async function 执行数组迭代模型调用(参数: 迭代数组参数)
   let 客户端 = new OpenAI({ apiKey: 配置.apiKey, baseURL: 配置.baseUrl.replace(/\/+$/u, '') })
   let 提问内容 = 构建迭代提示词(参数)
   let 消息列表: 消息[] = [
-    {
-      role: 'system',
-      content:
-        参数.mode === '拍平正文'
-          ? '请严格按照用户要求直接输出最终正文，不要附带任何解释或代码块。'
-          : '请严格按照用户要求输出单个合法 JSON 对象，不要附带任何额外解释。',
-    },
+    { role: 'system', content: '请严格按照用户要求输出单个合法 JSON 对象，不要附带任何额外解释。' },
     { role: 'user', content: 提问内容 },
   ]
 
@@ -186,10 +176,6 @@ export async function 执行数组迭代模型调用(参数: 迭代数组参数)
     if (最后回复.trim() === '') {
       消息列表.push({ role: 'assistant', content: 最后回复 }, { role: 'user', content: '回答为空，请重新完整输出。' })
       continue
-    }
-
-    if (参数.mode === '拍平正文') {
-      return { items: [...参数.items], text: 最后回复.trim(), prompt: 提问内容, rawReply: 最后回复, 说明 }
     }
 
     let 目标Schema = 参数.mode === '抽签变体' ? 抽签变体结果Schema : 迭代数组结果Schema

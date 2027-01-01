@@ -1,7 +1,14 @@
 import type { 维度资料 } from '../dimension/dimension'
 import { 概念隐喻 } from '../theories/conceptual-metaphor'
+import { 知识的诅咒 } from '../theories/curse-of-knowledge'
+import { 双重编码理论 } from '../theories/dual-coding'
+import { 框架语义学 } from '../theories/frame-semantics'
 import { 冰山理论 } from '../theories/iceberg'
+import { 客观对应物 } from '../theories/objective-correlative'
 import { 修辞结构理论 } from '../theories/rhetorical-structure'
+import { 展示与讲述 } from '../theories/show-tell'
+import { 结构映射理论 } from '../theories/structure-mapping'
+import { 图尔敏论证模型 } from '../theories/toulmin'
 
 export let 内容与细节维度: 维度资料 = {
   名称: '内容与细节',
@@ -18,8 +25,8 @@ export let 内容与细节维度: 维度资料 = {
     {
       理论: 修辞结构理论,
       提示词: [
-        '展开细节时调动眼、耳、触觉或空间层次，让读者看见具体现场，而不是听作者干巴巴介绍。',
-        '如果是说理或说明文，在核心观点旁适度补充“换个角度看”或“边界条件”，比一味硬夸更有说服力。',
+        '围绕核心分清主次：背景、证据、阐述和让步各自说明与核心的关系。',
+        '对比或并列的几项给同等分量，让读者看出它们的关系。',
       ],
     },
     {
@@ -29,5 +36,12 @@ export let 内容与细节维度: 维度资料 = {
         '比喻只用来照亮核心意思，不能喧宾夺主盖过文章真正要讲的事情。',
       ],
     },
+    { 理论: 展示与讲述, 提示词: ['关键处调动视听触觉和空间层次呈现现场，过场用讲述带过。'] },
+    { 理论: 客观对应物, 提示词: ['给情绪找一个具体的物件或事件来承载。'] },
+    { 理论: 图尔敏论证模型, 提示词: ['核心主张旁交代依据和为什么能推出，适度补充边界条件与反例。'] },
+    { 理论: 知识的诅咒, 提示词: ['检查是否跳过了自己觉得理所当然的步骤和术语解释。'] },
+    { 理论: 双重编码理论, 提示词: ['抽象结论配一个能在脑中成像的例子。'] },
+    { 理论: 结构映射理论, 提示词: ['打比方时挑内部关系对得上的对象。'] },
+    { 理论: 框架语义学, 提示词: ['注意用词会带出哪一套场景和预设，保持框架一致。'] },
   ],
 }

@@ -135,14 +135,16 @@ export async function 列出调试任务(): Promise<写作任务摘要[]> {
   return [...合并表.values()].sort((甲, 乙) => 乙.createdAt.localeCompare(甲.createdAt)).slice(0, 最大保留条数)
 }
 
-export async function 读取调试任务(任务id: string): Promise<{ task: 写作任务; messages: 写作消息[] } | null> {
+export async function 读取调试任务(
+  任务id: string,
+): Promise<{ task: 写作任务; messages: 写作消息[]; meta: 调试元信息 | null } | null> {
   确保开发模式()
   let 项 = 调试任务表.get(任务id)
-  if (项 !== undefined) return { task: 写作任务Schema.parse(项.任务), messages: [...项.消息] }
+  if (项 !== undefined) return { task: 写作任务Schema.parse(项.任务), messages: [...项.消息], meta: 项.元信息 }
   let 存档 = await 读取单条调试存档(任务id)
   if (存档 === null) return null
   let 任务 = await 修正残留运行中存档(存档)
-  return { task: 任务, messages: 存档.messages }
+  return { task: 任务, messages: 存档.messages, meta: 存档.meta ?? null }
 }
 
 function 转为展示流程(步骤列表: readonly 步骤进度[]): 写作流程 {
@@ -237,7 +239,7 @@ export function 启动调试写作(参数: 启动调试参数): 写作任务 {
       .filter((s) => s !== '')
     if (命题列表.length === 0) throw new Error('附加文本按行拆解后为空')
     let 回答内容 = JSON.stringify({ 命题列表 })
-    let 提问内容 = `任务类型：${参数.taskType}\n用户需求：${参数.request}\n\n附加文本（已按换行拆分为初始命题）：\n${附加文本}`
+    let 提问内容 = `任务类型：${参数.taskType}\n用户需求：${参数.request}\n\n附加文本：\n${附加文本}`
     记录项.消息.push(
       { 序号: 1, 节点: '生成命题', 角色: '提问', 说明: null, 内容: 提问内容, 时间: 现在 },
       { 序号: 2, 节点: '生成命题', 角色: '回答', 说明: null, 内容: 回答内容, 时间: 现在 },
@@ -402,7 +404,15 @@ async function 运行调试任务(
   广播([])
 }
 
-async function 追加迭代记录到存档(
+export function 获取内存调试项(任务id: string): { 任务: 写作任务; 消息: 写作消息[]; 元信息: 调试元信息 } | undefined {
+  return 调试任务表.get(任务id)
+}
+
+export function 广播调试动态(动态: 写作动态): void {
+  void 调试写作集线器.广播({ 动态 })
+}
+
+export async function 追加迭代记录到存档(
   参数: 迭代数组参数,
   提问内容: string,
   最后回复: string,
@@ -445,82 +455,6 @@ async function 追加迭代记录到存档(
   })
   void 调试写作集线器.广播({ 动态: { task: 更新后任务, newMessages: 新增消息 } })
   return 快照id
-}
-
-export async function 追加操作快照到存档(参数: {
-  taskId: string | null
-  parentSnapshotId: string | null
-  mode: '瘦身分段' | '风格转译'
-  theoryHint: string
-  prompt: string
-  rawReply: string
-  items: readonly 演化数组项[]
-}): Promise<string | null> {
-  if (参数.taskId === null) return null
-  let 新快照id = `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
-  let 说明Parts = [参数.mode, ...(参数.theoryHint.trim() === '' ? [] : [参数.theoryHint.trim()])]
-  let 说明 = `${新快照id}::${参数.parentSnapshotId ?? ''}@@${说明Parts.join(' · ')}`
-  let 模拟参数: 迭代数组参数 = {
-    taskId: 参数.taskId,
-    parentSnapshotId: 参数.parentSnapshotId,
-    aiId: 'OPENKODO',
-    request: '',
-    items: [...参数.items],
-    mode: 参数.mode,
-    theoryHint: 参数.theoryHint,
-    instruction: '',
-  }
-  return await 追加迭代记录到存档(模拟参数, 参数.prompt, 参数.rawReply, 参数.items, null, 说明)
-}
-
-export async function 追加评审会话到存档(
-  任务id: string | null,
-  评审: {
-    snapshotId: string
-    step: number
-    action: '初始评估' | '前进' | '回退' | '达标结束'
-    score: number
-    passed: boolean
-    feedback: string
-    prompt: string
-    rawReply: string
-  },
-): Promise<void> {
-  if (任务id === null) return
-  let 现在 = new Date().toISOString()
-  let 构造消息 = (序号: number): 写作消息 => ({
-    序号,
-    节点: '评审会话',
-    角色: '系统',
-    说明: `${评审.snapshotId}@@${评审.action}::${String(评审.score)}`,
-    内容: JSON.stringify(评审),
-    时间: 现在,
-  })
-  let 内存项 = 调试任务表.get(任务id)
-  if (内存项 !== undefined) {
-    内存项.消息 = [...内存项.消息, 构造消息(内存项.消息.length)]
-  }
-  let 存档 = await 读取单条调试存档(任务id)
-  if (存档 === null) return
-  let 新消息 = 构造消息(存档.messages.length)
-  await 保存调试存档({ ...存档, messages: [...存档.messages, 新消息] }).catch((错误) => {
-    console.error('[say-as][writing-debug] 追加评审会话失败:', 错误)
-  })
-  void 调试写作集线器.广播({ 动态: { task: 存档.task, newMessages: [新消息] } })
-}
-
-export async function 广播自动推演日志(任务id: string | null, 文本: string): Promise<void> {
-  if (任务id === null) return
-  let 任务 = 调试任务表.get(任务id)?.任务 ?? (await 读取单条调试存档(任务id))?.task
-  if (任务 === undefined) return
-  void 调试写作集线器.广播({
-    动态: {
-      task: 任务,
-      newMessages: [
-        { 序号: -1, 节点: '自动推演', 角色: '系统', 说明: '自动推演日志', 内容: 文本, 时间: new Date().toISOString() },
-      ],
-    },
-  })
 }
 
 export async function 迭代调试数组(

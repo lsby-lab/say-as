@@ -3,6 +3,25 @@ import path from 'node:path'
 import { z } from 'zod'
 import { 写作任务Schema, 写作消息Schema } from '../../model/writing/task/writing-task-contract'
 
+export let 自动演化运行记录Schema = z
+  .object({
+    aiId: z.string(),
+    model: z.string(),
+    baseUrl: z.string(),
+    modelParams: z.record(z.string(), z.unknown()),
+    positiveTags: z.array(z.string()),
+    negativeTags: z.array(z.string()),
+    targetScore: z.number(),
+    maxSteps: z.number(),
+    parentSnapshotId: z.string().nullable(),
+    startedAt: z.string(),
+    operatorSystemPrompt: z.string().optional(),
+    judgeSystemPrompt: z.string().optional(),
+  })
+  .strict()
+
+export type 自动演化运行记录 = z.infer<typeof 自动演化运行记录Schema>
+
 export let 调试元信息Schema = z
   .object({
     aiId: z.string(),
@@ -11,6 +30,7 @@ export let 调试元信息Schema = z
     modelParams: z.record(z.string(), z.unknown()),
     theories: z.record(z.string(), z.string()),
     existingText: z.string().nullable(),
+    autoEvolveRuns: z.array(自动演化运行记录Schema).optional(),
   })
   .strict()
 

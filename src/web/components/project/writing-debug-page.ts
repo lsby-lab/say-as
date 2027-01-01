@@ -27,6 +27,7 @@ import {
   读取本地偏好,
   调试页面样式,
   连接调试实时频道,
+  type 任务元数据,
   type 底部视图,
   type 演化快照,
 } from './writing-debug-config'
@@ -46,10 +47,7 @@ import {
 import { 写作对比视图组件 } from './writing-diff-viewer'
 import { 写作右侧演化面板组件, type 演化触发详情, type 自动演化触发详情 } from './writing-right-panel'
 
-type 发出事件类型 = {}
-type 监听事件类型 = {}
-
-export class 写作调试页面组件 extends 组件基类<发出事件类型, 监听事件类型> {
+export class 写作调试页面组件 extends 组件基类<{}, {}> {
   static {
     this.注册组件('lsby-writing-debug-page', this)
   }
@@ -57,6 +55,7 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
   private 任务列表: 写作任务摘要[] = []
   private 任务快照表 = new Map<string, 演化快照[]>()
   private 任务提示词表 = new Map<string, string>()
+  private 任务元信息表 = new Map<string, 任务元数据 | null>()
   private 展开任务表 = new Set<string>()
   private 折叠快照表 = new Set<string>()
   private 多选节点表 = new Set<string>()
@@ -369,7 +368,7 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
         return
       }
       this.展开任务表.add(任务id)
-      await 加载任务快照(任务id, this.任务快照表, this.任务提示词表)
+      await 加载任务快照(任务id, this.任务快照表, this.任务提示词表, this.任务元信息表)
       this.渲染文件树()
       return
     }
@@ -381,7 +380,7 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
     this.对比按钮.style.display = 'none'
     this.展开任务表.add(任务id)
     this.刷新主视图()
-    let 最后一个 = await 加载任务快照(任务id, this.任务快照表, this.任务提示词表)
+    let 最后一个 = await 加载任务快照(任务id, this.任务快照表, this.任务提示词表, this.任务元信息表)
     if (模式 === '末节点' && 最后一个 !== undefined) this.打开快照(任务id, 最后一个.id)
     else this.刷新主视图()
   }
@@ -523,10 +522,8 @@ export class 写作调试页面组件 extends 组件基类<发出事件类型, �
     let 快照们 = this.当前任务id === null ? [] : (this.任务快照表.get(this.当前任务id) ?? [])
     let 当前快照 = 快照们.find((项) => 项.id === this.当前快照id)
     let 当前任务 = this.任务列表.find((项) => 项.id === this.当前任务id)
-    let 跳转 = (sid: string): void => {
-      if (this.当前任务id !== null) this.打开快照(this.当前任务id, sid)
-    }
-    let 提示词 = 当前任务 === undefined ? undefined : this.任务提示词表.get(当前任务.id)
-    渲染底栏面板内容(this.底部Tab, this.底部Tab按钮们, this.底部内容, 当前快照, 快照们, 跳转, 当前任务, 提示词)
+    let 跳转 = (sid: string): void => (this.当前任务id === null ? undefined : void this.打开快照(this.当前任务id, sid))
+    let 元数据 = 当前任务 === undefined ? undefined : this.任务元信息表.get(当前任务.id)
+    渲染底栏面板内容(this.底部Tab, this.底部Tab按钮们, this.底部内容, 当前快照, 快照们, 跳转, 当前任务, 元数据)
   }
 }

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { 演化动作列表 } from '../runtime/iterate-prompts'
 
 export let 自动演化数组项Schema: z.ZodType<string | unknown[]> = z.lazy(() =>
   z.union([z.string().min(1), z.array(自动演化数组项Schema).min(1)]),
@@ -34,11 +35,10 @@ export let 自动演化步记录Schema = z
     step: z.number().int().positive(),
     parentSnapshotId: z.string().nullable(),
     snapshotId: z.string().nullable(),
-    mode: z.enum(['瘦身分段', '风格转译']),
+    mode: z.enum(演化动作列表),
     theoryHint: z.string(),
     instruction: z.string(),
     score: z.number().int().min(0).max(100),
-    passed: z.boolean(),
     feedback: z.string(),
     action: z.enum(['前进', '回退', '达标结束']),
   })

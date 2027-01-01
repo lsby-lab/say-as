@@ -1,3 +1,4 @@
+import { type 迭代操作模式 } from '../../../model/writing/runtime/iterate-prompts'
 import type { 写作任务摘要, 写作任务类型, 写作消息 } from '../../../model/writing/task/writing-task-contract'
 import { API管理器 } from '../../global/manager/api-manager'
 import { 信息提示, 错误提示 } from '../../global/manager/toast-manager'
@@ -11,6 +12,7 @@ import {
   收集可见树节点键,
   绑定工作台拖拽,
   计算点击后多选,
+  type 任务元数据,
   type 本地偏好,
   type 演化快照,
   type 演化数组项,
@@ -147,7 +149,7 @@ export async function 请求执行演化迭代(选项: {
   modelParams: { temperature?: number; topP?: number; maxTokens?: number; reasoningEffort?: 'low' | 'medium' | 'high' }
   request: string
   items: 演化数组项[]
-  mode: '瘦身分段' | '风格转译' | '抽签变体' | '拍平正文'
+  mode: 迭代操作模式
   theoryHint: string
   instruction: string
   已有数量: number
@@ -185,8 +187,14 @@ export async function 加载任务快照(
   任务id: string,
   任务快照表: Map<string, 演化快照[]>,
   任务提示词表?: Map<string, string>,
+  任务元信息表?: Map<string, 任务元数据 | null>,
 ): Promise<演化快照 | undefined> {
-  if (任务快照表.has(任务id) === false || (任务提示词表 !== undefined && 任务提示词表.has(任务id) === false)) {
+  let 缺少元信息 = 任务元信息表 !== undefined && 任务元信息表.has(任务id) === false
+  if (
+    任务快照表.has(任务id) === false ||
+    (任务提示词表 !== undefined && 任务提示词表.has(任务id) === false) ||
+    缺少元信息
+  ) {
     let 结果 = await API管理器.请求postJson('/api/project/writing-debug/get', { taskId: 任务id })
     if (结果.status === 'success') {
       let 列表 = 提取任务快照列表(结果.data.task, 结果.data.messages)
@@ -194,6 +202,9 @@ export async function 加载任务快照(
       let 首条提问 = 结果.data.messages.find((m) => m.角色 === '提问')?.内容
       if (首条提问 !== undefined && 任务提示词表 !== undefined) {
         任务提示词表.set(结果.data.task.id, 首条提问)
+      }
+      if (任务元信息表 !== undefined) {
+        任务元信息表.set(结果.data.task.id, 结果.data.meta)
       }
     }
   }

@@ -1,11 +1,16 @@
 import type { 维度资料 } from '../dimension/dimension'
 import { 评价系统 } from '../theories/appraisal'
+import { 清晰文体原则 } from '../theories/clarity'
+import { 经典文体 } from '../theories/classic-style'
 import { 概念隐喻 } from '../theories/conceptual-metaphor'
+import { 陌生化 } from '../theories/defamiliarization'
+import { 元话语 } from '../theories/metadiscourse'
 import { 圆周句与松散句 } from '../theories/periodic-sentence'
 import { 礼貌策略 } from '../theories/politeness'
 import { 语域理论 } from '../theories/register-theory'
 import { 讲述人口吻 } from '../theories/skaz-voice'
 import { 言语行为 } from '../theories/speech-act'
+import { 低调陈述 } from '../theories/understatement'
 
 export let 语气与用词维度: 维度资料 = {
   名称: '语气与用词',
@@ -16,7 +21,6 @@ export let 语气与用词维度: 维度资料 = {
       提示词: [
         '控制评价密度与介入姿态：用具体动词和客观事实本身带出倾向，不要动辄直接贴标签、下断语或感叹抒情。',
         '谨慎使用程度副词和极值修饰（少写“非常”“十分”“极其”“深刻”“仿佛”），用精准的动词替代形容词堆砌。',
-        '遇到情绪最重的地方反而放平语气写，句式稳住，不堆排比、不打感叹号轰炸；需要留余地时用缓和或试探的说法。',
       ],
     },
     {
@@ -24,7 +28,6 @@ export let 语气与用词维度: 维度资料 = {
       提示词: [
         '讲抽象概念或复杂心情时，找一个贴近日常身体经验的具体动作或物件来打比方，让道理“摸得着”，少用干巴巴的学术词。',
         '比喻一旦选定就顺着同一个意象往深里用，不要一句话里连续跳换好几个毫不相干的比喻。',
-        '禁止空洞堆砌四字成语和网络陈词滥调，宁可用朴素但新鲜的日常说法。',
       ],
     },
     {
@@ -63,5 +66,10 @@ export let 语气与用词维度: 维度资料 = {
         '画面、心情和议论揉在同一个讲述人的声线里流动，不用把客观景物单独切成一串没有体温的短句陈列。',
       ],
     },
+    { 理论: 经典文体, 提示词: ['直接呈现对象本身，少谈自己打算怎么写，少反复设防。'] },
+    { 理论: 清晰文体原则, 提示词: ['把堆叠的抽象名词改回“谁做了什么”。'] },
+    { 理论: 陌生化, 提示词: ['避开成语套话和现成比喻，照事物实际的样子重新描述。'] },
+    { 理论: 元话语, 提示词: ['需要时直接面向读者发问或表态，让读者听见作者，但不让引导语盖过内容。'] },
+    { 理论: 低调陈述, 提示词: ['情绪最重的地方放平语气写，不堆排比和感叹。'] },
   ],
 }

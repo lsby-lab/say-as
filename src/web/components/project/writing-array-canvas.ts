@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { 全部理论 } from '../../../model/writing/index'
+import { 手动动作列表, 是迭代操作模式, type 迭代操作模式 } from '../../../model/writing/runtime/iterate-prompts'
 import { 组件基类 } from '../../base/base'
 import { 错误提示 } from '../../global/manager/toast-manager'
 import { 创建元素 } from '../../global/tools/create-element'
@@ -7,7 +8,7 @@ import { 普通按钮 } from '../general/base/base-button'
 import { 滚动容器 } from '../general/base/scroll-container'
 
 export type 演化数组项 = string | string[]
-export type 迭代操作模式 = '瘦身分段' | '风格转译' | '抽签变体' | '拍平正文'
+export type { 迭代操作模式 }
 
 export type 迭代触发详情 = Readonly<{ mode: 迭代操作模式; theoryHint: string; instruction: string }>
 
@@ -159,9 +160,7 @@ export class 写作数组画布组件 extends 组件基类<发出事件类型, �
   private JSON文本框 = 创建元素('textarea', { className: 'json-editor', rows: 14 })
 
   private 模式选择 = 创建元素('select', {
-    children: (['瘦身分段', '风格转译', '抽签变体', '拍平正文'] as const).map((项) =>
-      创建元素('option', { value: 项, textContent: 项 }),
-    ),
+    children: 手动动作列表.map((项) => 创建元素('option', { value: 项, textContent: 项 })),
   })
   private 范围标签 = 创建元素('span', { className: 'block-index', textContent: '作用范围：全篇' })
   private 理论输入 = 创建元素('input', { type: 'text', placeholder: '点选上方理论，或输入自定义风格/理论名' })
@@ -310,7 +309,7 @@ export class 写作数组画布组件 extends 组件基类<发出事件类型, �
       return
     }
     let 模式 = this.模式选择.value
-    if (模式 !== '瘦身分段' && 模式 !== '风格转译' && 模式 !== '抽签变体' && 模式 !== '拍平正文') return
+    if (!是迭代操作模式(模式)) return
     this.派发事件('触发迭代', { mode: 模式, theoryHint: this.理论输入.value, instruction: this.指令输入.value })
   }
 
