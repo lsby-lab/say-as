@@ -28,7 +28,6 @@ type 版 = { 项: HTMLLIElement; 批注: HTMLElement }
 
 let 行程份数 = 7
 let 起点 = 0.12
-let 终点 = 6.35
 let 每版行程 = 1.04
 let 窄屏宽度 = 760
 
@@ -420,7 +419,7 @@ export class 首屏换语气组件 extends 组件基类<发出事件类型, 监�
   private 读取滚动位置(): void {
     if (this.方式 !== '滚动') return
     let 进度 = -this.行程.getBoundingClientRect().top / this.取每份高度()
-    let 要缩小 = 进度 >= 起点 && 进度 < 终点
+    let 要缩小 = 进度 >= 起点
     let 目标版 = 要缩小 ? Math.min(语气演进列表.length - 1, Math.floor((进度 - 起点) / 每版行程)) : 0
     let 有变化 = 目标版 !== this.当前版 || 要缩小 !== this.已缩小
     this.已缩小 = 要缩小
