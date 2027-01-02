@@ -10,18 +10,66 @@ html[data-theme='light'] {
   --主题颜色: var(--主色调);
   --主色调-rgb: 64, 158, 255;
   --主色调rgb: var(--主色调-rgb);
+  --落地-页边: 48px;
+  --落地-桌面: #ece7de;
+  --落地-纸面: #fbf9f5;
+  --落地-次纸面: #f3efe7;
+  --落地-文字: #1c1a17;
+  --落地-次要文字: #5c564e;
+  --落地-线条: #c9bfa9;
+  --落地-淡线: rgba(201, 191, 169, 0.45);
+  --落地-红膜: #c94127;
+  --落地-红膜文字: #ffffff;
+  --落地-红底: rgba(201, 65, 39, 0.08);
+  --落地-铅笔: #1d6352;
+  --落地-铅笔底: rgba(29, 99, 82, 0.09);
+  --落地-正文字体:
+    'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Source Han Sans SC', 'Noto Sans SC', sans-serif;
+  --落地-批注字体: 'Kaiti SC', 'STKaiti', 'KaiTi', 'LXGW WenKai', 'Noto Serif CJK SC', serif;
 }
 
 html[data-theme='dark'] {
   --主题颜色: var(--主色调);
   --主色调-rgb: 24, 144, 255;
   --主色调rgb: var(--主色调-rgb);
+  --落地-桌面: #111311;
+  --落地-纸面: #181b18;
+  --落地-次纸面: #1f231f;
+  --落地-文字: #f0ede6;
+  --落地-次要文字: #aca79c;
+  --落地-线条: #424a42;
+  --落地-淡线: rgba(66, 74, 66, 0.45);
+  --落地-红膜: #e05a3f;
+  --落地-红膜文字: #ffffff;
+  --落地-红底: rgba(224, 90, 63, 0.14);
+  --落地-铅笔: #7ec4b0;
+  --落地-铅笔底: rgba(126, 196, 176, 0.13);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --主题颜色: var(--主色调);
     --主色调-rgb: 24, 144, 255;
     --主色调rgb: var(--主色调-rgb);
+    --落地-桌面: #111311;
+    --落地-纸面: #181b18;
+    --落地-次纸面: #1f231f;
+    --落地-文字: #f0ede6;
+    --落地-次要文字: #aca79c;
+    --落地-线条: #424a42;
+    --落地-淡线: rgba(66, 74, 66, 0.45);
+    --落地-红膜: #e05a3f;
+    --落地-红膜文字: #ffffff;
+    --落地-红底: rgba(224, 90, 63, 0.14);
+    --落地-铅笔: #7ec4b0;
+    --落地-铅笔底: rgba(126, 196, 176, 0.13);
+  }
+}
+
+@media (max-width: 860px) {
+  :root,
+  html[data-theme='light'],
+  html[data-theme='dark'] {
+    --落地-页边: 20px;
   }
 }

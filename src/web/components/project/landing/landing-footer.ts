@@ -8,22 +8,27 @@ export function 创建落地页页脚(): HTMLElement {
     className: 'landing-footer',
     style: {
       width: '100%',
-      padding: '32px max(24px, calc((100vw - 1200px) / 2))',
-      borderTop: '1px solid var(--边框颜色)',
+      maxWidth: '1240px',
+      margin: '0 auto',
+      padding: '24px var(--落地-页边) 36px',
+      borderTop: '1px solid var(--落地-线条)',
       display: 'flex',
       justifyContent: 'space-between',
       alignItems: 'center',
-      gap: '20px',
-      color: 'var(--次要文字颜色)',
-      fontSize: '12px',
-      fontFamily: 'monospace',
+      flexWrap: 'wrap',
+      gap: '10px 24px',
+      color: 'var(--落地-次要文字)',
+      fontSize: '14px',
       boxSizing: 'border-box',
     },
     children: 创建元素('span', { textContent: '© 2026 科达雅软件工作室 · Say As' }),
   })
 
   let 备案配置 = 查找域名备案配置(window.location.hostname)
-  let 备案区 = 创建元素('div', { className: 'landing-records' })
+  let 备案区 = 创建元素('div', {
+    className: 'landing-records',
+    style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 16px' },
+  })
   备案区.append(
     创建元素('a', {
       href: 'https://beian.miit.gov.cn/',
@@ -39,8 +44,9 @@ export function 创建落地页页脚(): HTMLElement {
         href: 备案配置.公安备案.链接,
         target: '_blank',
         rel: 'noreferrer',
+        style: { display: 'inline-flex', alignItems: 'center', gap: '5px' },
         children: [
-          创建元素('img', { src: 公安备案图标, alt: '' }),
+          创建元素('img', { src: 公安备案图标, alt: '', style: { width: '14px', height: '14px', display: 'block' } }),
           创建元素('span', { textContent: 备案配置.公安备案.编号 }),
         ],
       }),
