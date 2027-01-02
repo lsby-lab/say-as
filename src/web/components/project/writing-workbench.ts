@@ -15,8 +15,8 @@ import { 监听写作任务 } from '../../global/manager/writing-task-manager'
 import { 创建元素 } from '../../global/tools/create-element'
 import { 滚动容器 } from '../general/base/scroll-container'
 import { 创建版本升级按钮 } from './system/offline-notice'
-import { 写作对话记录组件 } from './writing-conversation-log'
 import { 写作流程图组件 } from './writing-flow-chart'
+import { 写作轮次面板组件, 取轮次名称 } from './writing-round-panel'
 import { 写作正文预览组件 } from './writing-text-preview'
 
 type 发出事件类型 = {}
@@ -26,14 +26,16 @@ let 布局样式 = `
   .layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); height: 100%; min-height: 0; }
   .task-list { min-width: 0; min-height: 0; border-right: 1px solid var(--边框颜色); }
   .task-detail { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .task-flow { padding: var(--间距-3) var(--间距-4); border-bottom: 1px solid var(--边框颜色); }
+  .task-state { font-size: 13px; overflow-wrap: anywhere; }
   .task-body { display: flex; flex: 1 1 0; min-width: 0; min-height: 0; }
-  .task-body > lsby-writing-conversation-log { flex: 2 1 0; }
-  .task-body > lsby-writing-text-preview { flex: 3 1 0; border-left: 1px solid var(--边框颜色); }
-  .task-body[data-text='none'] > lsby-writing-text-preview { display: none !important; }
-  .task-body[data-text='expanded'] > lsby-writing-conversation-log { display: none !important; }
+  .task-empty { padding: var(--间距-4); color: var(--次要文字颜色); }
+  lsby-writing-round-panel { flex: 2 1 0; min-width: 0; min-height: 0; }
+  lsby-writing-text-preview { flex: 3 1 0; border-left: 1px solid var(--边框颜色); }
+  [hidden] { display: none !important; }
   @media (max-width: 900px) {
     .task-body { flex-direction: column; }
-    .task-body > lsby-writing-conversation-log { flex-grow: 1; }
+    .task-body > lsby-writing-round-panel { flex-grow: 1; }
     .task-body > lsby-writing-text-preview { border-left: none; border-top: 1px solid var(--边框颜色); }
     .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 28%) minmax(0, 1fr); }
     .task-list { border-right: none; border-bottom: 1px solid var(--边框颜色); }
@@ -61,32 +63,46 @@ export class 写作工作台组件 extends 组件基类<发出事件类型, 监�
   private 任务列表: 写作任务摘要[] = []
   private 当前任务: 写作任务 | null = null
   private 当前id: string | null = null
+  private 读取次数 = 0
+  private 动态次数 = 0
+  private 当前消息: 写作消息[] = []
+  private 手选轮次: number | null = null
   private 取消更新按钮监听: (() => void) | undefined = undefined
 
   private 列表容器 = 创建元素('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } })
-  private 详情容器 = 创建元素('section', { className: 'task-detail' })
-  private 规划提示 = 创建元素('div', { style: { fontSize: '13px', color: 'var(--次要文字颜色)' } })
+  private 状态栏 = 创建元素('div', { className: 'task-state' })
+  private 空任务 = 创建元素('div', { className: 'task-empty', textContent: '请选择写作任务' })
   private 流程图 = new 写作流程图组件({ 方向: '横向', 显示说明: false })
-  private 流程区 = 创建元素('div', {
-    style: { flexShrink: '0', padding: 'var(--间距-3) var(--间距-4)', borderBottom: '1px solid var(--边框颜色)' },
-    children: [this.规划提示, this.流程图],
-  })
-  private 对话记录 = new 写作对话记录组件()
+  private 流程区 = 创建元素('div', { className: 'task-flow', children: [this.状态栏, this.流程图] })
+  private 轮次面板 = new 写作轮次面板组件()
   private 正文预览 = new 写作正文预览组件()
   private 预览已展开 = false
-  private 内容区 = 创建元素('div', { className: 'task-body', children: [this.对话记录, this.正文预览] })
+  private 内容区 = 创建元素('div', { className: 'task-body', children: [this.轮次面板, this.正文预览] })
+  private 详情容器 = 创建元素('section', {
+    className: 'task-detail',
+    children: [this.空任务, this.流程区, this.内容区],
+  })
 
   public constructor() {
     super()
     this.正文预览.监听发出事件('切换展开', (事件): void => {
       this.预览已展开 = 事件.detail.已展开
-      this.更新预览()
+      this.轮次面板.hidden = this.预览已展开
     })
     this.流程图.监听发出事件('点击节点', (事件): void => {
-      if (this.预览已展开 === true) this.正文预览.收起()
-      if (this.对话记录.跳到节点(事件.detail.名称) === false) 信息提示('这一步还没有对话')
+      let 节点 = 事件.detail.名称
+      let 轮次 = 节点 === '生成初始命题' || 节点 === '初始评估' ? 0 : Number(/^第(\d+)轮/u.exec(节点)?.[1])
+      let 有稿件 = this.当前任务?.draftHistory?.drafts.some((版本) => 版本.round === 轮次) === true
+      let 有对话 = this.当前消息.some((消息) => 消息.节点 === 节点)
+      if (有稿件 === false && 有对话 === false) {
+        信息提示('这一步还没有稿件或对话')
+        return
+      }
+      if (有稿件 === true) this.手选轮次 = 轮次
+      this.正文预览.收起()
+      this.渲染详情()
+      this.轮次面板.打开步骤(节点)
     })
-    this.对话记录.监听发出事件('请求删除', async (事件): Promise<void> => await this.删除任务(事件.detail.任务id))
   }
 
   protected override 当卸载时(): void {
@@ -106,16 +122,12 @@ export class 写作工作台组件 extends 组件基类<发出事件类型, 监�
     let { 按钮: 升级按钮, 销毁: 销毁升级按钮 } = 创建版本升级按钮()
     this.取消更新按钮监听 = 销毁升级按钮
 
-    let 列表头部 = 创建元素('div', {
-      style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--间距-2)' },
-      children: [创建元素('strong', { textContent: '写作任务' }), 升级按钮],
-    })
-
+    升级按钮.style.alignSelf = 'flex-end'
     let 列表滚动 = new 滚动容器()
     列表滚动.append(
       创建元素('div', {
         style: { display: 'flex', flexDirection: 'column', gap: 'var(--间距-3)', padding: 'var(--间距-4)' },
-        children: [列表头部, this.列表容器],
+        children: [升级按钮, this.列表容器],
       }),
     )
     this.shadow.replaceChildren(
@@ -151,6 +163,8 @@ export class 写作工作台组件 extends 组件基类<发出事件类型, 监�
   }
 
   private async 选中任务(任务id: string): Promise<void> {
+    let 本次读取 = ++this.读取次数
+    let 当前动态次数 = this.动态次数
     this.当前id = 任务id
     this.渲染列表()
     let 结果 = await API管理器.请求postJson并处理错误(
@@ -159,15 +173,21 @@ export class 写作工作台组件 extends 组件基类<发出事件类型, 监�
       { 信号: this.渲染信号 },
     )
     // 等待期间可能已改选其他任务
-    if (this.当前id !== 任务id) return
+    if (this.当前id !== 任务id || this.读取次数 !== 本次读取) return
+    if (this.当前任务?.id === 任务id && this.动态次数 !== 当前动态次数 && this.当前消息.length >= 结果.messages.length)
+      return
     this.打开任务(结果.task, 结果.messages)
   }
 
   private 打开任务(任务: 写作任务, 消息列表: 写作消息[]): void {
+    if (this.当前任务?.id !== 任务.id) {
+      this.手选轮次 = null
+      this.正文预览.收起()
+      this.流程图.切换流程(任务.flow)
+    }
     this.当前任务 = 任务
-    this.流程图.切换流程(任务.flow)
+    this.当前消息 = 消息列表
     this.渲染详情()
-    this.对话记录.显示任务(任务, 消息列表)
   }
 
   private 收到动态({ task: 任务, newMessages: 新消息 }: 写作动态): void {
@@ -182,13 +202,14 @@ export class 写作工作台组件 extends 组件基类<发出事件类型, 监�
     }
     this.渲染列表()
     if (this.当前id !== 任务.id) return
+    this.动态次数 += 1
     let 刚开始 = 任务.status === '运行中' && 任务.flow === null && 新消息.length === 0
     if (this.当前任务?.id !== 任务.id && 刚开始) {
       this.打开任务(任务, [])
       return
     }
     // 读取任务期间到达的消息可能已包含在读取结果中，也可能晚于它
-    let 已有条数 = this.当前任务?.id === 任务.id ? this.对话记录.获得消息条数() : null
+    let 已有条数 = this.当前任务?.id === 任务.id ? this.当前消息.length : null
     let 待加 = 新消息.filter((消息) => 消息.序号 >= (已有条数 ?? 0))
     let 首条 = 待加[0]
     if (已有条数 === null || (首条 !== undefined && 首条.序号 !== 已有条数)) {
@@ -196,11 +217,8 @@ export class 写作工作台组件 extends 组件基类<发出事件类型, 监�
       return
     }
     this.当前任务 = 任务
-    this.流程图.设置流程(任务.flow)
-    this.更新规划提示(任务)
-    this.对话记录.追加(任务, 待加)
-    // 预览出现会改变对话栏的宽度，须在对话记录判断是否贴底之后
-    this.更新预览()
+    if (待加.length > 0) this.当前消息 = [...this.当前消息, ...待加]
+    this.渲染详情()
   }
 
   private 渲染列表(): void {
@@ -263,31 +281,30 @@ export class 写作工作台组件 extends 组件基类<发出事件类型, 监�
     )
   }
 
-  private 更新规划提示(任务: 写作任务): void {
-    this.规划提示.style.display = 任务.flow === null ? 'block' : 'none'
-    this.规划提示.textContent = 任务.status === '运行中' ? '正在开始' : '任务没有开始'
-  }
-
-  private 更新预览(): void {
-    let 正文 = this.当前任务?.text ?? null
-    this.内容区.dataset['text'] = 正文 === null ? 'none' : this.预览已展开 ? 'expanded' : 'shown'
-    if (正文 !== null) this.正文预览.设置正文(正文)
-  }
-
   private 渲染详情(): void {
     let 任务 = this.当前任务
-    if (任务 === null) {
-      this.详情容器.replaceChildren(
-        创建元素('div', {
-          textContent: '选中一个任务，这里会显示它的流程图、每一步的对话和写好的成稿。',
-          style: { padding: 'var(--间距-4)', fontSize: '13px', color: 'var(--次要文字颜色)' },
-        }),
-      )
-      return
-    }
-    this.更新规划提示(任务)
-    this.更新预览()
-    if (this.流程区.parentElement !== this.详情容器) this.详情容器.replaceChildren(this.流程区, this.内容区)
+    let 历史 = 任务?.draftHistory
+    let 默认轮次 = 任务?.status === '成功' ? 历史?.bestRound : 历史?.drafts.at(-1)?.round
+    let 版本 = 历史?.drafts.find((项) => 项.round === this.手选轮次) ?? 历史?.drafts.find((项) => 项.round === 默认轮次)
+    let 正文 = 版本?.text ?? 任务?.text ?? null
+    let 成稿 = 任务?.status === '成功' && (版本 === undefined || 版本.round === 历史?.bestRound)
+    this.空任务.hidden = 任务 !== null
+    this.正文预览.hidden = 正文 === null
+    this.流程区.hidden = 任务 === null
+    this.内容区.hidden = 任务 === null
+    this.轮次面板.hidden = 任务 === null || this.预览已展开
+    if (任务 === null) return
+    let 当前步骤 = 任务.flow?.节点列表.find((节点) => 节点.状态 === '运行中')
+    this.流程图.hidden = 任务.flow === null
+    this.流程图.设置流程(任务.flow)
+    this.状态栏.hidden = 任务.flow !== null && 任务.error === null
+    this.状态栏.style.color = 取状态颜色(任务.status)
+    this.状态栏.textContent = [任务.status, 当前步骤?.名称, 任务.error]
+      .filter((项) => 项 !== null && 项 !== undefined)
+      .join(' · ')
+    if (正文 !== null)
+      this.正文预览.设置正文(正文, 成稿 ? '成稿' : 版本 === undefined ? '正文' : 取轮次名称(版本.round))
+    this.轮次面板.显示轮次(任务, 版本, this.当前消息)
   }
 
   private 打开任务菜单(x: number, y: number, 任务: 写作任务摘要): void {
@@ -348,7 +365,7 @@ export class 写作工作台组件 extends 组件基类<发出事件类型, 监�
     }
     this.当前id = null
     this.当前任务 = null
-    this.对话记录.清空()
+    this.当前消息 = []
     this.渲染列表()
     this.渲染详情()
     let 下一个 = this.任务列表[0]

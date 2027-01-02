@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { 展开评价标签说明 } from '../auto-evolution/evaluation-tags'
-import { type 写作任务类型 } from '../task/writing-task-contract'
+import { type 写作任务类型, type 稿件版本 } from '../task/writing-task-contract'
 import { 全部理论 } from '../theories/index'
 import { 提问器, type 作答方, type 对话消息 } from './questioner'
 import { 演化数组项Schema, type 写作演化记录, type 演化数组项 } from './writing-evolve-record'
@@ -10,6 +10,7 @@ export type 写作演化进度 = Readonly<{
   步骤列表: readonly 步骤进度[]
   记录: 写作演化记录
   正文: string | null
+  待评审稿: 稿件版本 | null
   新消息: 对话消息 | null
 }>
 
@@ -213,9 +214,10 @@ export class 写作演化运行器 {
     let 步骤列表: 步骤进度[] = 构造已有步骤列表(记录)
     let 最新正文: string | null =
       参数.恢复?.正文 ?? (记录.bestItems !== null ? 拍平演化数组为正文(记录.bestItems) : null)
+    let 待评审稿: 稿件版本 | null = null
 
     let 通知 = (新消息: 对话消息 | null): void => {
-      参数.进度回调({ 步骤列表: [...步骤列表], 记录, 正文: 最新正文, 新消息 })
+      参数.进度回调({ 步骤列表: [...步骤列表], 记录, 正文: 最新正文, 待评审稿, 新消息 })
     }
     let 问 = new 提问器(this.作答方, (消息) => 通知(消息))
 
@@ -324,6 +326,13 @@ export class 写作演化运行器 {
         },
         操作输出Schema,
       )
+      待评审稿 = {
+        round: step,
+        text: 拍平演化数组为正文(操作.结果数组),
+        operation: { mode: 操作.mode, theory: 操作.theoryHint, instruction: 操作.instruction },
+        review: null,
+        decision: null,
+      }
       更新或新增步骤({
         名称: 演化节点名,
         用途: `${操作.mode} · ${操作.theoryHint}`,
@@ -396,6 +405,7 @@ export class 写作演化运行器 {
         ],
       }
       最新正文 = 拍平演化数组为正文(新最优数组)
+      待评审稿 = null
       通知(null)
 
       if (通过 === true) break

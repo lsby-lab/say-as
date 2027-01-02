@@ -23,12 +23,13 @@ let 预览样式 = `
   article {
     max-width: 72ch;
     margin: 0 auto;
-    white-space: pre-wrap;
     overflow-wrap: anywhere;
     font-size: 15px;
     line-height: 1.9;
     color: var(--文字颜色);
   }
+  article p { margin: 0 0 1em; white-space: pre-wrap; }
+  article :is(h1, h2, h3) { margin: 0.8em 0 0.4em; line-height: 1.4; }
 `
 
 /** 在独立分栏中显示成稿正文，支持字数统计、展开、复制与导出。 */
@@ -49,12 +50,28 @@ export class 写作正文预览组件 extends 组件基类<发出事件类型, �
     this.展开按钮 = new 普通按钮({ 文本: '展开', 点击处理函数: (): void => this.设置展开(this.已展开 === false) })
   }
 
-  public 设置正文(正文: string): void {
-    if (this.正文 === 正文) return
-    this.正文 = 正文
-    this.正文容器.textContent = 正文
+  public 设置正文(正文: string, 标题: string): void {
+    if (this.正文 !== 正文) {
+      this.正文 = 正文
+      let 段落 = 正文.split(/\r?\n\s*\r?\n/u).flatMap((段) =>
+        段.split(/\r?\n(?=#{1,6}\s)/u).flatMap((项) => {
+          let [整行, 标记, 标题文本] = /^(#{1,6})[ \t]+([^\r\n]+)/u.exec(项) ?? []
+          if (整行 === undefined || 标记 === undefined || 标题文本 === undefined) {
+            return [创建元素('p', { textContent: 项 })]
+          }
+          let 标签: 'h1' | 'h2' | 'h3' = 标记.length === 1 ? 'h1' : 标记.length === 2 ? 'h2' : 'h3'
+          let 余文 = 项.slice(整行.length).trim()
+          return [
+            创建元素(标签, { textContent: 标题文本 }),
+            ...(余文 === '' ? [] : [创建元素('p', { textContent: 余文 })]),
+          ]
+        }),
+      )
+      this.正文容器.replaceChildren(...段落)
+      this.滚动.获得滚动元素().scrollTop = 0
+    }
     let 非空字符 = 正文.replace(/\s+/gu, '').length
-    this.字数标签.textContent = `成稿 · ${String(非空字符)} 字`
+    this.字数标签.textContent = `${标题} · ${String(非空字符)} 字`
   }
 
   public 收起(): void {

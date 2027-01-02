@@ -40,8 +40,36 @@ export let 写作任务摘要Schema = z
   .strict()
 export type 写作任务摘要 = z.infer<typeof 写作任务摘要Schema>
 
+let 稿件版本Schema = z
+  .object({
+    round: z.number().int().nonnegative(),
+    text: z.string(),
+    operation: z.object({ mode: z.string(), theory: z.string(), instruction: z.string() }).strict().nullable(),
+    review: z
+      .object({ score: z.number().int().min(0).max(100), feedback: z.string() })
+      .strict()
+      .nullable(),
+    decision: z.enum(['前进', '回退', '达标结束']).nullable(),
+  })
+  .strict()
+export type 稿件版本 = z.infer<typeof 稿件版本Schema>
+
+let 写作版本历史Schema = z
+  .object({
+    targetScore: z.number().int().min(1).max(100),
+    bestRound: z.number().int().nonnegative(),
+    drafts: z.array(稿件版本Schema),
+  })
+  .strict()
+export type 写作版本历史 = z.infer<typeof 写作版本历史Schema>
+
 export let 写作任务Schema = 写作任务摘要Schema
-  .extend({ flow: 写作流程Schema.nullable(), text: z.string().nullable(), error: z.string().nullable() })
+  .extend({
+    flow: 写作流程Schema.nullable(),
+    text: z.string().nullable(),
+    error: z.string().nullable(),
+    draftHistory: 写作版本历史Schema.optional(),
+  })
   .strict()
 export type 写作任务 = z.infer<typeof 写作任务Schema>
 
@@ -85,7 +113,7 @@ export let 启动写作参数Schema = z
 export type 启动写作参数 = z.infer<typeof 启动写作参数Schema>
 
 export function 取写作任务摘要(任务: 写作任务): 写作任务摘要 {
-  let { flow: _流程, text: _正文, error: _错误, ...摘要 } = 任务
+  let { flow: _流程, text: _正文, error: _错误, draftHistory: _版本历史, ...摘要 } = 任务
   return 摘要
 }
 

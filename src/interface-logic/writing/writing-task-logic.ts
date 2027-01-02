@@ -27,6 +27,7 @@ import {
 } from '../../model/writing/task/writing-task-contract'
 import type { DB, writing_task } from '../../types/db'
 import { 任务主动停止错误, 智能体作答台 } from './writing-agent-desk'
+import { 构造稿件版本历史, 读取稿件版本历史 } from './writing-draft-history'
 import { 获得写作任务运行环境 } from './writing-task-environment'
 
 let 列表最大条数 = 50
@@ -115,7 +116,7 @@ export async function 读取写作任务(数据库: Kysely<DB>, 用户id: string
   await 标记未完成任务(数据库, 用户id)
   let 行 = await 数据库
     .selectFrom('writing_task')
-    .select([...摘要列, 'flow', 'text', 'error'])
+    .select([...摘要列, 'flow', 'text', 'error', 'ir'])
     .where('id', '=', 任务id)
     .where('user_id', '=', 用户id)
     .executeTakeFirst()
@@ -128,6 +129,7 @@ export async function 读取写作任务(数据库: Kysely<DB>, 用户id: string
     flow: 行.flow === null ? null : 写作流程Schema.parse(JSON.parse(行.flow)),
     text: 行.text,
     error: 行.error,
+    draftHistory: 读取稿件版本历史(行.ir),
   })
 }
 
@@ -453,7 +455,12 @@ async function 运行并记录(
       进度回调: (进度): void => {
         if (已停下 === true) return
         最新记录 = 进度.记录
-        当前 = { ...当前, flow: 转为展示流程(进度.步骤列表), text: 进度.正文 }
+        当前 = {
+          ...当前,
+          flow: 转为展示流程(进度.步骤列表),
+          text: 进度.正文,
+          draftHistory: 构造稿件版本历史(进度.记录, 进度.待评审稿),
+        }
         广播(转为展示消息(进度, 全部消息.length))
         保存进度()
       },
