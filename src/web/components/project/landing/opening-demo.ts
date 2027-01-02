@@ -12,6 +12,7 @@ type 监听事件类型 = {}
 type 展示方式 = '滚动' | '静态'
 type 稿面 = {
   根: HTMLElement
+  对比视口: HTMLElement
   对比网格: HTMLElement
   左栏面板: HTMLElement
   左栏标题: HTMLElement
@@ -114,6 +115,7 @@ export class 首屏换语气组件 extends 组件基类<发出事件类型, 监�
   private 稿面偏移 = { x: 0, y: 0 }
   private 静态稿列表: { 外框: HTMLElement; 稿: HTMLElement }[] = []
   private 引线计时: number | undefined = undefined
+  private 退场快照: HTMLElement | null = null
 
   protected override 当加载时(): void {
     this.获得宿主样式().display = 'block'
@@ -207,6 +209,7 @@ export class 首屏换语气组件 extends 组件基类<发出事件类型, 监�
     })
 
     let 对比网格 = 创建元素('div', { className: 'diff-grid', children: [左栏面板, 右栏面板] })
+    let 对比视口 = 创建元素('div', { className: 'diff-viewport', children: 对比网格 })
 
     let 文本舞台 = 创建元素('div', {
       className: 'text-stage',
@@ -218,13 +221,14 @@ export class 首屏换语气组件 extends 组件基类<发出事件类型, 监�
             textContent: '晚上十一点，劝还在加班的朋友先去吃碗热馄饨',
           }),
         }),
-        对比网格,
+        对比视口,
       ],
     })
 
     let 根 = 创建元素('section', { className: 'sheet', ariaLabel: 'Say As', children: [圆印, 首屏封面, 文本舞台] })
     let 稿面对象: 稿面 = {
       根,
+      对比视口,
       对比网格,
       左栏面板,
       左栏标题,
@@ -302,41 +306,69 @@ export class 首屏换语气组件 extends 组件基类<发出事件类型, 监�
   private 换到版(目标版: number): void {
     if (目标版 === this.当前版) return
     let 之前版 = this.当前版
-    let 向前 = 目标版 > 之前版
-    this.换上(this.主稿, 目标版)
-    this.当前版 = 目标版
-    if (this.减少动效.matches === false && this.已缩小 === true) {
-      let 时长 = { duration: 460, easing: 'cubic-bezier(.22, 1, .36, 1)' }
-      if (之前版 === 0 && 目标版 === 1) {
-        // 首张居中卡片往左挪成左栏，新稿从右侧推入
-        this.主稿.左栏面板.animate([{ transform: 'translateX(52%)' }, { transform: 'none' }], 时长)
-        this.主稿.右栏面板.animate(
-          [
-            { opacity: 0, transform: 'translateX(36px)' },
-            { opacity: 1, transform: 'none' },
-          ],
+    if (this.退场快照 !== null) {
+      this.退场快照.remove()
+      this.退场快照 = null
+    }
+    for (let 动画 of this.主稿.对比网格.getAnimations()) {
+      if (动画.id === 'slide') 动画.cancel()
+    }
+
+    let 视口宽 = this.主稿.对比视口.clientWidth
+    let 可以横滑 = this.减少动效.matches === false && this.已缩小 === true && this.窄屏 === false && 视口宽 > 0
+
+    if (可以横滑 === true) {
+      let 步长 = (视口宽 + 24) / 2
+      let 时长 = { duration: 480, easing: 'cubic-bezier(.22, 1, .36, 1)' }
+      let 克隆 = this.主稿.对比网格.cloneNode(true)
+      if (克隆 instanceof HTMLElement) {
+        克隆.classList.add('is-ghost')
+        克隆.setAttribute('aria-hidden', 'true')
+        this.主稿.对比视口.append(克隆)
+        this.退场快照 = 克隆
+
+        let 退场位移 = 0
+        let 进场位移 = 0
+        if (之前版 === 0 && 目标版 === 1) {
+          退场位移 = -步长 / 2
+          进场位移 = 步长 / 2
+        } else if (目标版 === 0) {
+          退场位移 = 步长 / 2
+          进场位移 = -步长 / 2
+        } else {
+          let 向左 = 目标版 > 之前版
+          退场位移 = 向左 === true ? -步长 : 步长
+          进场位移 = 向左 === true ? 步长 : -步长
+        }
+
+        // 旧稿盖在新稿上面，两者底色和边框不同；边滑边淡出，避免滑到位后移除旧稿时突然变色。
+        克隆.animate([{ opacity: 1 }, { opacity: 0 }], {
+          duration: 时长.duration,
+          easing: 'ease-in-out',
+          fill: 'forwards',
+        })
+
+        let 退场 = 克隆.animate(
+          [{ transform: 'translateX(0)' }, { transform: `translateX(${String(退场位移)}px)` }],
           时长,
         )
-      } else if (目标版 === 0) {
-        this.主稿.左栏面板.animate([{ transform: 'translateX(-52%)' }, { transform: 'none' }], 时长)
-      } else {
-        let 方向 = 向前 === true ? 1 : -1
-        this.主稿.左栏面板.animate(
-          [
-            { opacity: 0.45, transform: `translateX(${String(方向 * 42)}%)` },
-            { opacity: 1, transform: 'none' },
-          ],
-          时长,
+        退场.onfinish = (): void => {
+          克隆.remove()
+          if (this.退场快照 === 克隆) this.退场快照 = null
+        }
+
+        this.换上(this.主稿, 目标版)
+        this.当前版 = 目标版
+        this.主稿.对比网格.animate(
+          [{ transform: `translateX(${String(进场位移)}px)` }, { transform: 'translateX(0)' }],
+          { ...时长, id: 'slide' },
         )
-        this.主稿.右栏面板.animate(
-          [
-            { opacity: 0, transform: `translateX(${String(方向 * 36)}px)` },
-            { opacity: 1, transform: 'none' },
-          ],
-          时长,
-        )
+        return
       }
     }
+
+    this.换上(this.主稿, 目标版)
+    this.当前版 = 目标版
   }
 
   private 标出当前版(): void {

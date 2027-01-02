@@ -22,8 +22,11 @@ export let 首屏换版样式 = `
 .text-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-bottom: 12px; border-bottom: 1px solid var(--落地-线条); font-size: 15px; color: var(--落地-次要文字); }
 .text-scene { font-weight: 700; color: var(--落地-文字); }
 
-.diff-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: stretch; justify-items: center; }
+.diff-viewport { position: relative; flex: 1; min-height: 0; overflow: hidden; display: grid; }
+.diff-grid { grid-area: 1 / 1; min-height: 0; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: stretch; justify-items: center; will-change: transform; }
 .diff-grid.is-split { grid-template-columns: repeat(2, minmax(0, 1fr)); justify-items: stretch; }
+.diff-grid.is-ghost { pointer-events: none; z-index: 2; }
+.diff-grid.is-ghost * { animation: none !important; }
 
 .diff-pane { display: flex; flex-direction: column; min-height: 0; padding: 20px 24px; background: var(--落地-次纸面); border: 1px solid var(--落地-线条); overflow-y: auto; }
 .diff-pane.is-right { background: var(--落地-纸面); border-color: var(--落地-铅笔); }
